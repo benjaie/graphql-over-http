@@ -6,14 +6,12 @@ words:
   # Terms of art
   - roadmap
   - endianness
-  - cacheable
   - interoperation
   - monospace
   - openwebfoundation
   - parallelization
   - structs
   - subselection
-  - subpaths
   - mitigations
   - cacheable
   # Software
@@ -26,4 +24,3 @@ words:
   - qeury
   - __typena
   # Fictional characters / examples
-  - Skywalker
