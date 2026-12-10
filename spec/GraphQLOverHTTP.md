@@ -138,9 +138,9 @@ requests.
 
 :: The _base endpoint_ is the entry point for a GraphQL service (for example,
 `/graphql`). A service MUST accept ad hoc operations at its base endpoint,
-expose persisted operations beneath it, or support both. A client can send
-[OPTIONS](#sec-OPTIONS) to the base endpoint to learn which HTTP methods it
-supports.
+expose persisted operations beneath it, or support both. A client can use the
+base endpoint to
+[learn which methods and features the service supports](#sec-Service-discovery).
 
 It is a common convention to end the path component of the URL with `/graphql`,
 for example:
@@ -157,132 +157,26 @@ https://product.example.com/graphql
 https://example.com/product/graphql
 ```
 
-At a base endpoint that accepts ad hoc operations, the server MUST accept POST
-with `application/graphql-request+json` and the deprecated `application/json`. A
-server supporting QUERY there MUST accept `application/graphql-request+json`.
-Both methods carry the [document and its inputs](#sec-Ad-hoc-operations) in the
-request body. A server MAY also support the
-[legacy GET encoding](#sec-Legacy-GET-requests).
-
 ## Persisted operation endpoints
 
 Each persisted operation has its own URL beneath the base endpoint's path:
 `operation/{documentId}/{operationName}`. For example,
 `/graphql/operation/123456/GetUser` addresses the operation named `GetUser` in
-document `123456`. At these endpoints, POST and, where supported, QUERY MUST
-accept only
-[`application/graphql-operation-input+json`](#sec-Persisted-operations). The
-operation URL supplies the document and operation name.
-
-## Executing an operation
-
-A server MUST support POST for execution at each endpoint that accepts GraphQL
-operations and SHOULD support QUERY wherever query operations can be executed.
-
-A POST request instructs the server to perform a query or mutation. Clients
-SHOULD use QUERY for query operations when the target supports it. A base
-endpoint MAY accept additional POST encodings.
-
-A [QUERY](https://httpwg.org/specs/rfc10008.html) request instructs the server
-to perform a query operation. It follows the same request and response rules as
-POST, with the safe and idempotent semantics defined by RFC 10008. In
-particular, reuse of a cached response must account for the request content as
-well as the target URL. If the target accepts QUERY but the selected operation
-is not a query, the server MUST halt execution and respond with `422`. If the
-method is unavailable at the target, the server returns `405` with `Allow`.
-
-POST and QUERY MUST carry a nonempty body and an explicit `Content-Type`. The
-server MUST reject a missing or unsupported media type before executing the
-operation and SHOULD use `415`. An empty body is invalid even when the URL fully
-identifies an operation without variables; the client sends `{}` in that case.
-
-The client uses the `Accept` header to tell the server which response formats it
-can read. For a single execution the server returns a
-[GraphQL result](#sec-Response). When the client supplies a list of variable
-maps for the same operation in a [variable batch](#sec-Variable-batching), the
-server returns one [result per set](#sec-Batch-responses).
-
-## OPTIONS
-
-A server MUST support OPTIONS at the base endpoint and at each persisted
-operation endpoint. A successful OPTIONS response MUST include `Allow` with the
-methods supported at the target. Where POST is supported for execution, it MUST
-include [`Accept-Post`](https://www.w3.org/TR/ldp/#header-accept-post) with the
-request media types accepted for POST. Where QUERY is supported, it MUST include
-[`Accept-Query`](https://www.rfc-editor.org/rfc/rfc10008.html#section-3) with
-the request media types accepted for QUERY. Advertise QUERY only where the
-deployed service, including its intermediaries, supports it and the target
-allows query operations. An endpoint for a mutation or subscription MUST NOT
-advertise QUERY.
-
-The service's access policy also applies to OPTIONS requests. A service MAY
-conceal a private operation with the same `404` it uses for an unknown
-operation. Earlier versions of this specification did not require OPTIONS.
-Clients MUST use configuration supplied separately, for example at deployment
-time, for any information they need but cannot obtain from the service.
-
-### Service capabilities
-
-A service capability describes a feature that clients can use, such as support
-for persisted operations. A service MAY publish its capabilities in a JSON
-document that clients can retrieve with HTTP GET
-(`Content-Type: application/json`). If it does, a successful OPTIONS response at
-the base endpoint MUST include a `Link` header identifying the document using
-the relation `https://http-spec.graphql.org/rel/capabilities`. The link target
-is a URI reference as specified in
-[RFC 8288](https://www.rfc-editor.org/rfc/rfc8288.html#section-3.1) and may be
-on a different origin. For example:
-
-```headers example
-Allow: OPTIONS, POST, QUERY
-Accept-Post: application/graphql-request+json, application/json
-Accept-Query: application/graphql-request+json
-Link: <https://cdn.example.org/capabilities.json>; rel="https://http-spec.graphql.org/rel/capabilities"
-```
-
-The document MUST encode the service-wide set of capabilities, including those
-contributed by the GraphQL engine, HTTP implementation, and developer
-configuration, according to the
-[GraphQL service capabilities proposal](https://github.com/graphql/graphql-spec/pull/1208/files/289f6896f25baf22e431f2b9cd97c421d0412765).
-Each unique, case-sensitive capability name is a JSON object member name. A
-capability declared without a value maps to the JSON boolean `true`. A
-capability with a string value maps to that exact JSON string, including the
-empty string. Clients MUST ignore capabilities they do not understand. A client
-retrieving the document from another origin MUST NOT forward credentials
-supplied for the GraphQL endpoint.
-
-```json example
-{
-  "graphql.fragmentArguments": true,
-  "graphql.http.adhocOperations": true,
-  "graphql.http.persistedOperations": true,
-  "graphql.http.persistedOperations.sha256": true,
-  "graphql.http.query.variableBatching": "10",
-  "graphql.http.mutation.variableBatching": "5"
-}
-```
-
-The following service capabilities describe the request forms available:
-
-- `graphql.http.adhocOperations` indicates that the base endpoint accepts ad hoc
-  operations.
-- `graphql.http.persistedOperations` indicates support for the
-  [persisted operation endpoints](#sec-Persisted-operations).
-- `graphql.http.persistedOperations.sha256` indicates that the service supports
-  the [SHA-256 identifier scheme](#sec-SHA-256-hex-document-identifiers) for
-  registered documents.
-
-These capabilities have no string value and are represented by `true`. They
-describe the service without listing individual operations.
-[Variable batching](#sec-Variable-batching) defines the batching capabilities.
+document `123456`. The path identifies the document and operation, so the client
+only needs to supply the [operation inputs](#sec-Operation-inputs).
 
 # Ad hoc operations
 
 An _ad hoc operation_ is an operation whose document the client supplies in the
-request, without requiring prior registration. Use
-`application/graphql-request+json` to submit it to the base endpoint via QUERY
-or POST. The request body is a UTF-8 JSON object. The dedicated media type lets
-a server identify a GraphQL request before parsing the body.
+request, without requiring prior registration. The client sends the document and
+its inputs to the base endpoint in a UTF-8 JSON object with
+`Content-Type: application/graphql-request+json`.
+
+A service supporting ad hoc operations MUST accept this request via POST for
+queries and mutations. It SHOULD also support the HTTP
+[QUERY method](https://httpwg.org/specs/rfc10008.html) for query operations.
+When QUERY is supported, it MUST accept the same request format and clients
+SHOULD use it for queries. A base endpoint MAY accept additional POST encodings.
 
 If the service does not support ad hoc operations, a POST to the base endpoint
 MUST return `405 Method Not Allowed` with an `Allow` header listing the methods
@@ -318,6 +212,26 @@ Content-Length: 96
 
 {"query":"query GetUser($id: ID!) { user(id: $id) { name } }","variables":{"id":"QVBJcy5ndXJ1"}}
 ```
+
+## POST and QUERY
+
+POST and QUERY use the same request parameters and response negotiation. Both
+MUST carry a nonempty body and an explicit `Content-Type`. The server MUST
+reject a missing or unsupported media type before execution and SHOULD use
+`415 Unsupported Media Type`.
+
+QUERY has the safe and idempotent semantics defined by
+[RFC 10008](https://httpwg.org/specs/rfc10008.html). If an endpoint accepts
+QUERY but the selected operation is not a query, the server MUST halt execution
+and respond with `422`. If the method is unavailable at the target, the server
+returns `405` with `Allow`. Reuse of a cached QUERY response must account for
+the request content as well as the target URL.
+
+The client uses the `Accept` header to tell the server which response formats it
+can read. For a single execution the server returns a
+[GraphQL result](#sec-Response). When the client supplies a list of variable
+maps for the same operation in a [variable batch](#sec-Variable-batching), the
+server returns one [result per set](#sec-Batch-responses).
 
 ## Request members
 
@@ -372,7 +286,8 @@ operation using either `application/graphql-request+json` or
 `application/graphql-operation-input+json`. A single-element array is a batch.
 An omitted {variables} member or a single map requests one ordinary result.
 
-Two service capabilities describe variable batching:
+Two [service capabilities](#sec-Service-capabilities) describe variable
+batching:
 
 - `graphql.http.query.variableBatching` gives the advertised maximum number of
   variables maps in a batch for a query operation.
@@ -443,9 +358,10 @@ To use a persisted operation, the client must possess a document identifier and
 the server must be able to retrieve the corresponding document. How they achieve
 this is implementation-specific. For example, documents may be registered in a
 trusted store at deployment time. A client can obtain server-assigned
-identifiers from a deployment manifest. When the service advertises the SHA-256
-scheme, tooling can instead hash the document source and construct the URL for
-each operation directly. For the compact anonymous query in the
+identifiers from a deployment manifest. When the service
+[advertises the SHA-256 scheme](#sec-Service-capabilities), tooling can instead
+hash the document source and construct the URL for each operation directly. For
+the compact anonymous query in the
 [identifier examples](#sec-SHA-256-hex-document-identifiers), the resulting path
 is:
 
@@ -483,6 +399,13 @@ apply rate limits, collect metrics, and log access to individual operations
 without parsing the request body.
 
 ## Operation inputs
+
+A persisted operation endpoint MUST support POST and SHOULD also support QUERY
+for a persisted query. The [POST and QUERY](#sec-POST-and-QUERY) rules for
+method selection, request bodies, caching, and response negotiation apply here
+as well. For both methods this endpoint MUST accept only
+`application/graphql-operation-input+json`. Even when the operation needs no
+inputs, the client sends `{}` as the body.
 
 The body of an `application/graphql-operation-input+json` request is a UTF-8
 JSON object containing the inputs for the operation identified by the URL:
@@ -1184,6 +1107,86 @@ also parse the complete body as one JSON value:
   ]
 }
 ```
+
+# Service discovery
+
+A client can ask an endpoint which HTTP methods and request formats it accepts.
+At the base endpoint, the client may also find a link to a document describing
+features of the service as a whole.
+
+## OPTIONS
+
+A server MUST support OPTIONS at the base endpoint and at each persisted
+operation endpoint. A successful OPTIONS response MUST include `Allow` with the
+methods supported at the target. Where POST is supported for execution, it MUST
+include [`Accept-Post`](https://www.w3.org/TR/ldp/#header-accept-post) with the
+request media types accepted for POST. Where QUERY is supported, it MUST include
+[`Accept-Query`](https://www.rfc-editor.org/rfc/rfc10008.html#section-3) with
+the request media types accepted for QUERY. Advertise QUERY only where the
+deployed service, including its intermediaries, supports it and the target
+allows query operations. An endpoint for a mutation or subscription MUST NOT
+advertise QUERY.
+
+The service's access policy also applies to OPTIONS requests. A service MAY
+conceal a private operation with the same `404` it uses for an unknown
+operation. Earlier versions of this specification did not require OPTIONS.
+Clients MUST use configuration supplied separately, for example at deployment
+time, for any information they need but cannot obtain from the service.
+
+## Service capabilities
+
+A service capability describes a feature that clients can use, such as support
+for persisted operations. A service MAY publish its capabilities in a JSON
+document that clients can retrieve with HTTP GET
+(`Content-Type: application/json`). If it does, a successful OPTIONS response at
+the base endpoint MUST include a `Link` header identifying the document using
+the relation `https://http-spec.graphql.org/rel/capabilities`. The link target
+is a URI reference as specified in
+[RFC 8288](https://www.rfc-editor.org/rfc/rfc8288.html#section-3.1) and may be
+on a different origin. For example:
+
+```headers example
+Allow: OPTIONS, POST, QUERY
+Accept-Post: application/graphql-request+json, application/json
+Accept-Query: application/graphql-request+json
+Link: <https://cdn.example.org/capabilities.json>; rel="https://http-spec.graphql.org/rel/capabilities"
+```
+
+The document MUST encode the service-wide set of capabilities, including those
+contributed by the GraphQL engine, HTTP implementation, and developer
+configuration, according to the
+[GraphQL service capabilities proposal](https://github.com/graphql/graphql-spec/pull/1208/files/289f6896f25baf22e431f2b9cd97c421d0412765).
+Each unique, case-sensitive capability name is a JSON object member name. A
+capability declared without a value maps to the JSON boolean `true`. A
+capability with a string value maps to that exact JSON string, including the
+empty string. Clients MUST ignore capabilities they do not understand. A client
+retrieving the document from another origin MUST NOT forward credentials
+supplied for the GraphQL endpoint.
+
+```json example
+{
+  "graphql.fragmentArguments": true,
+  "graphql.http.adhocOperations": true,
+  "graphql.http.persistedOperations": true,
+  "graphql.http.persistedOperations.sha256": true,
+  "graphql.http.query.variableBatching": "10",
+  "graphql.http.mutation.variableBatching": "5"
+}
+```
+
+The following service capabilities describe the request forms available:
+
+- `graphql.http.adhocOperations` indicates that the base endpoint accepts ad hoc
+  operations.
+- `graphql.http.persistedOperations` indicates support for the
+  [persisted operation endpoints](#sec-Persisted-operations).
+- `graphql.http.persistedOperations.sha256` indicates that the service supports
+  the [SHA-256 identifier scheme](#sec-SHA-256-hex-document-identifiers) for
+  registered documents.
+
+These capabilities have no string value and are represented by `true`. They
+describe the service without listing individual operations.
+[Variable batching](#sec-Variable-batching) defines the batching capabilities.
 
 # Media types
 
