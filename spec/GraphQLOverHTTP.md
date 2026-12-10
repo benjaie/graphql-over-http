@@ -434,10 +434,18 @@ registered with the service in advance. The server uses the
 [document identifier](#sec-Document-identifiers) in the request URL to retrieve
 it.
 
-Registering documents lets a service restrict execution to an allow-list of
-operations. Clients can refer to a persisted document by its identifier on each
-request, saving the bandwidth needed to send its source text. A stable URL for
-each operation can also improve caching.
+Persisted documents offer several benefits:
+
+- **Smaller requests.** The client sends the document identifier in place of the
+  full source text on each request. This usually saves bandwidth, except for
+  very short documents.
+- **Stable operation URLs.** The same operation appears under the same URL in
+  logs and traces, making it easier to follow a failing request or measure
+  latency per operation. HTTP tooling can also apply per-operation cache
+  policies and rate limits without parsing the request body.
+- **Optional operation allow-list.** A service can restrict execution to
+  operations in documents approved at deployment time by controlling which
+  documents are registered and disabling ad hoc execution.
 
 :: A _persisted operation endpoint_ is an endpoint beneath the _base endpoint_
 at which a client can request execution of one _persisted operation_. The client
@@ -487,10 +495,6 @@ operation.
 The path ending in `/operation` is reserved for future use. A server exposing no
 collection there SHOULD return `404` for a GET of that path. Knowledge of an
 operation URL does not confer permission to execute it.
-
-Note: Including the identifier and operation name in the path lets HTTP tooling
-apply rate limits, collect metrics, and log access to individual operations
-without parsing the request body.
 
 ## Operation inputs
 
