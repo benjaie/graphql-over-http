@@ -437,8 +437,8 @@ it.
 Persisted documents offer several benefits:
 
 - **Smaller requests.** The client sends the document identifier in place of the
-  full source text on each request. This usually saves bandwidth, except for
-  very short documents.
+  full source text on each request. For large GraphQL documents, this can
+  substantially reduce bandwidth usage.
 - **Stable operation URLs.** The same operation appears under the same URL in
   logs and traces, making it easier to follow a failing request or measure
   latency per operation. HTTP tooling can also apply per-operation cache
