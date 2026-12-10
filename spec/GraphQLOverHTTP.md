@@ -104,9 +104,9 @@ time.
 
 # Endpoints
 
-A client starts with the base endpoint of a GraphQL service. It can submit an ad
-hoc operation there or address a persisted operation beneath it, depending on
-which endpoints the service exposes.
+A client starts with the base endpoint of a GraphQL service. It can request the
+execution of an ad hoc operation there or a persisted operation beneath it,
+depending on which endpoints the service exposes.
 
 A _server_ MUST enable GraphQL requests to one or more GraphQL schemas.
 
