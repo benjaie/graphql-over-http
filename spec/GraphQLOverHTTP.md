@@ -104,15 +104,16 @@ time.
 
 # Endpoints
 
-A client starts with the base URL of a GraphQL service. It can submit an ad hoc
-operation there or address a persisted operation beneath it, depending on which
-endpoints the service exposes.
+A client starts with the base endpoint of a GraphQL service. It can submit an ad
+hoc operation there or address a persisted operation beneath it, depending on
+which endpoints the service exposes.
 
 A _server_ MUST enable GraphQL requests to one or more GraphQL schemas.
 
-Each GraphQL schema a _server_ provides MUST be served via one or more URLs.
+Each GraphQL schema a _server_ provides MUST be served via one or more
+endpoints.
 
-The GraphQL schema available via a single URL MAY be different for different
+The GraphQL schema available at a single endpoint MAY be different for different
 clients. For example, alpha testers or authenticated users may have access to a
 schema with additional fields.
 
@@ -127,18 +128,18 @@ during
 [GraphQL's ExecuteRequest()](<https://spec.graphql.org/draft/#ExecuteRequest()>),
 allowing for a partial response to be generated.
 
-Server URLs which enable GraphQL requests MAY also be used for other purposes,
-as long as they don't conflict with the server's responsibility to handle
-GraphQL requests.
+Endpoints which accept GraphQL requests MAY also be used for other purposes, as
+long as they don't conflict with the server's responsibility to handle GraphQL
+requests.
 
 ## Base endpoint
 
-:: A GraphQL service has a _base URL_ (for example, `/graphql`). A service MUST
-accept ad hoc operations at its base URL, expose persisted operations beneath
-it, or support both. A service offering only persisted operations still serves
-discovery at its base URL; POST there MUST return `405` with an `Allow` header.
-A service offering only ad hoc operations returns `404` for persisted-operation
-URLs.
+:: The _base endpoint_ is the entry point for a GraphQL service (for example,
+`/graphql`). A service MUST accept ad hoc operations at its base endpoint,
+expose persisted operations beneath it, or support both. A service offering only
+persisted operations still serves discovery at its base endpoint; POST there
+MUST return `405` with an `Allow` header. A service offering only ad hoc
+operations returns `404` for persisted-operation URLs.
 
 It is a common convention to end the path component of the URL with `/graphql`,
 for example:
@@ -164,7 +165,7 @@ request body. A server MAY also support the
 
 ## Persisted operation endpoints
 
-Each persisted operation has its own URL beneath the base path:
+Each persisted operation has its own URL beneath the base endpoint's path:
 `operation/{documentId}/{operationName}`. For example,
 `/graphql/operation/123456/GetUser` addresses the operation named `GetUser` in
 document `123456`. At these endpoints, POST and, where supported, QUERY MUST
@@ -204,11 +205,11 @@ types it accepts in the `Accept` header.
 
 ## OPTIONS
 
-A server MUST support OPTIONS at the base URL and at each persisted-operation
-URL. A successful OPTIONS response MUST include `Allow` with the methods
-supported at the target. Where POST is supported for execution, it MUST include
-[`Accept-Post`](https://www.w3.org/TR/ldp/#header-accept-post) with the request
-media types accepted for POST. Where QUERY is supported, it MUST include
+A server MUST support OPTIONS at the base endpoint and at each persisted
+operation endpoint. A successful OPTIONS response MUST include `Allow` with the
+methods supported at the target. Where POST is supported for execution, it MUST
+include [`Accept-Post`](https://www.w3.org/TR/ldp/#header-accept-post) with the
+request media types accepted for POST. Where QUERY is supported, it MUST include
 [`Accept-Query`](https://www.rfc-editor.org/rfc/rfc10008.html#section-3) with
 the request media types accepted for QUERY. Advertise QUERY only where the
 deployed service, including its intermediaries, supports it and the target
@@ -224,9 +225,9 @@ out-of-band configuration for information they need but cannot discover.
 
 A service MAY publish its service capabilities as an `application/json` document
 retrievable via HTTP GET. If it does, a successful OPTIONS response at the base
-URL MUST include a `Link` header identifying the document using the relation
-`https://http-spec.graphql.org/rel/capabilities`. The link target is a URI
-reference as specified in
+endpoint MUST include a `Link` header identifying the document using the
+relation `https://http-spec.graphql.org/rel/capabilities`. The link target is a
+URI reference as specified in
 [RFC 8288](https://www.rfc-editor.org/rfc/rfc8288.html#section-3.1) and may be
 on a different origin. For example:
 
@@ -318,7 +319,7 @@ Note: When comparing a _GraphQL-over-HTTP request_ against the term
 ["request"](https://spec.graphql.org/draft/#request) in the GraphQL
 specification you should note the _GraphQL schema_ and "initial value" are not
 included in the GraphQL-over-HTTP _request_; they are handled by the _server_
-based on the URL used.
+based on the endpoint used.
 
 Note: Be aware that `query` is a misleading parameter name as its value is a
 string describing one or more operations, each of which may be a query or
@@ -454,10 +455,10 @@ service capabilities defined by that protocol or by deployment configuration.
 ## Selecting an operation
 
 The URL is formed by appending the path segments
-`operation/{documentId}/{operationName}` to the base path, separated by single
-slashes. For example, `/graphql/operation/123456/GetUser` selects the operation
-named `GetUser` in document `123456`. The final segment MUST be the exact
-GraphQL operation name, or `-` for an anonymous operation. A single named
+`operation/{documentId}/{operationName}` to the base endpoint's path, separated
+by single slashes. For example, `/graphql/operation/123456/GetUser` selects the
+operation named `GetUser` in document `123456`. The final segment MUST be the
+exact GraphQL operation name, or `-` for an anonymous operation. A single named
 operation still requires its name in the URL. For example,
 `/graphql/operation/654321/-` selects the anonymous operation in document
 `654321`.
@@ -481,9 +482,9 @@ JSON object containing the inputs for the operation identified by the URL:
 - {extensions} is an optional map with the same meaning as for an
   [ad hoc operation](#sec-Ad-hoc-operations).
 
-At a persisted-operation URL the path supplies {query} and {operationName}. The
-request body MUST omit both members; the server MUST reject either member, even
-if its value matches the URL or is `null`, before executing the operation.
+At a persisted operation endpoint the path supplies {query} and {operationName}.
+The request body MUST omit both members; the server MUST reject either member,
+even if its value matches the URL or is `null`, before executing the operation.
 Status code `422` SHOULD be used.
 
 For example, the following request invokes a persisted mutation without
@@ -680,7 +681,7 @@ Relay.
 # Legacy GET requests
 
 The GET encoding for ad hoc operations is deprecated. Servers MAY support it at
-the base URL. Clients SHOULD use it only when it is supported and QUERY is
+the base endpoint. Clients SHOULD use it only when it is supported and QUERY is
 unavailable. It accepts a single variables map.
 
 For this encoding, the _GraphQL-over-HTTP request_ parameters MUST be provided
