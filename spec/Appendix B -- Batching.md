@@ -42,10 +42,12 @@ time with a different {variableValues} map.
 
 A batching request is sent as a POST request with a JSON-encoded body.
 
-To add support for variable batching, the {variables} _request parameter_ is extended such that it may now also accept a list of maps.
+To add support for variable batching, the {variables} _request parameter_ is
+extended such that it may now also accept a list of maps.
 
 To add support for request batching, the JSON encoding of a _GraphQL-over-HTTP
-request_ is extended such that the body of the request may also be a list of _GraphQL-over-HTTP request_ maps.
+request_ is extended such that the body of the request may also be a list of
+_GraphQL-over-HTTP request_ maps.
 
 If a request object's `{variables}` value is a list, the server MUST execute
 that request once per variables entry.
@@ -56,10 +58,9 @@ independent _GraphQL-over-HTTP request_.
 ### Execution Semantics
 
 When a request object's `{variables}` value is a list, each variables map
-represents a distinct execution of that request object.
-The server MAY execute these executions in any order, including concurrently,
-and the client MUST NOT assume serial execution or any ordering based on
-variables list position.
+represents a distinct execution of that request object. The server MAY execute
+these executions in any order, including concurrently, and the client MUST NOT
+assume serial execution or any ordering based on variables list position.
 
 If the request body is a list of request objects, the server MAY process those
 request objects in any order, including concurrently, and the client MUST NOT

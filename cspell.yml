@@ -13,6 +13,7 @@ words:
   - parallelization
   - structs
   - subselection
+  - subpaths
   - mitigations
   - cacheable
   # Software
@@ -25,3 +26,4 @@ words:
   - qeury
   - __typena
   # Fictional characters / examples
+  - Skywalker

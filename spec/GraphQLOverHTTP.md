@@ -282,7 +282,7 @@ A partial response would also contain {errors}:
   },
   "errors": [
     {
-      "message": "An error occured resolving field 'name'",
+      "message": "An error occurred resolving field 'name'",
       "path": ["user", "name"]
     }
   ]
