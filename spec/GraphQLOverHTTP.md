@@ -102,7 +102,11 @@ interact with a _GraphQL service_.
 Note: GraphQL Subscriptions are beyond the scope of this specification at this
 time.
 
-# URL
+# Endpoints
+
+A client starts with the base URL of a GraphQL service. It can send a full
+document there or address a particular persisted operation beneath it, depending
+on which endpoints the service exposes.
 
 A _server_ MUST enable GraphQL requests to one or more GraphQL schemas.
 
@@ -127,6 +131,15 @@ Server URLs which enable GraphQL requests MAY also be used for other purposes,
 as long as they don't conflict with the server's responsibility to handle
 GraphQL requests.
 
+## Base endpoint
+
+:: A GraphQL service has a _base URL_ (for example, `/graphql`). A service MUST
+accept full documents at its base URL, expose persisted operations beneath it,
+or support both. A service offering only persisted operations still serves
+discovery at its base URL; POST there MUST return `405` with an `Allow` header.
+A service offering only full documents returns `404` for persisted-operation
+URLs.
+
 It is a common convention to end the path component of the URL with `/graphql`,
 for example:
 
@@ -142,93 +155,52 @@ https://product.example.com/graphql
 https://example.com/product/graphql
 ```
 
-## Persisted operations
+At a base endpoint that accepts full documents, the server MUST accept POST with
+`application/graphql-request+json` and the deprecated `application/json`. A
+server supporting QUERY there MUST accept `application/graphql-request+json`.
+Both methods take the [full document request](#sec-Full-document-requests) in
+the body. A server MAY also support the
+[legacy GET encoding](#sec-Legacy-GET-requests).
 
-:: A GraphQL service has a _base URL_ (for example, `/graphql`). A service MUST
-accept full documents at its base URL, expose persisted operations beneath it,
-or support both. A service offering only persisted operations still serves
-discovery at its base URL; POST there MUST return `405` with an `Allow` header.
-A service offering only full documents returns `404` for persisted-operation
-URLs.
+## Persisted operation endpoints
 
-:: A _persisted operation_ is an operation selected from a document already
-known to the service and addressed by its own URL. How documents are registered
-is implementation-specific. The URL is formed by appending the path segments
-`operation/{documentId}/{operationName}` to the base path, separated by single
-slashes. For example, `/graphql/operation/123456/GetUser` selects the operation
-named `GetUser` in document `123456`. The final segment MUST be the exact
-GraphQL operation name, or `-` for an anonymous operation. A single named
-operation still requires its name in the URL.
+Each persisted operation has its own URL beneath the base path:
+`operation/{documentId}/{operationName}`. For example,
+`/graphql/operation/123456/GetUser` addresses the operation named `GetUser` in
+document `123456`. At these endpoints, POST and, where supported, QUERY MUST
+accept only
+[`application/graphql-operation-input+json`](#sec-Persisted-operations). The
+operation URL supplies the document and operation name.
 
-When processing an execution request, the server MUST resolve the identifier and
-select exactly the operation indicated by the URL. It MUST return `404` if the
-identifier or selected operation does not exist, including when `-` identifies
-no anonymous operation. The path ending in `/operation` is reserved for future
-use. A server exposing no collection there SHOULD return `404` for a GET of that
-path. Knowledge of an operation URL does not confer permission to execute it.
+The path ending in `/operation` is reserved for future use. A server exposing no
+collection there SHOULD return `404` for a GET of that path. Knowledge of an
+operation URL does not confer permission to execute it.
 
-### Document identifiers
-
-A document identifier MUST identify a single document within the service and
-MUST NOT be reassigned to different source text. Identifiers are case-sensitive
-and consist of one or more ASCII letters, digits, hyphens, underscores, periods,
-tildes, or colons. The first character MUST NOT be a period or colon. Clients
-MUST use these characters literally in the path segment.
-
-An identifier without a colon is opaque to the client. In an identifier
-containing a colon, the text before the first colon identifies the scheme and
-the remainder is its payload. Implementations MAY define schemes beginning with
-`x-`; all other prefixes are reserved for standardization. For example,
-`x-hive:app~1.0.0~123456` uses a private scheme.
-
-A service offering persisted operations SHOULD support the `sha256:` scheme. Its
-payload MUST be the 64 lowercase hexadecimal digits of the SHA-256 digest of the
-exact UTF-8 source text of the GraphQL document, including whitespace. For
-example, the document below, without a trailing newline, has the identifier
-`sha256:71f7dc5758652baac68e4a10c50be732b741c892ade2883a99358f52b555286b`.
-
-```raw graphql example
-query($id:ID!){user(id:$id){name}}
-```
-
-# Serialization Format
-
-The GraphQL specification allows for many
-[serialization formats to be implemented](https://spec.graphql.org/draft/#sec-Serialization-Format).
-Servers and clients MUST support JSON and MAY support other, additional
-serialization formats.
-
-Note: Allowing other media types, particularly on requests, can be insecure.
-
-For consistency and ease of notation, examples of the response are given in JSON
-throughout this specification.
-
-## Media Types
-
-The following are the officially recognized GraphQL media types:
-
-| Name                                       | Description                               |
-| ------------------------------------------ | ----------------------------------------- |
-| `application/graphql-request+json`         | Full document request                     |
-| `application/graphql-operation-input+json` | Inputs for a persisted operation          |
-| `application/json`                         | Deprecated full document request encoding |
-| `application/graphql-response+json`        | Single GraphQL result                     |
-| `application/graphql-batch-response`       | Newline-delimited variable batch results  |
-| `application/graphql-batch-response+json`  | Variable batch results in one JSON object |
-
-For the request and response representations, see [Request](#sec-Request) and
-[Response](#sec-Response).
-
-If the media type in a `Content-Type` or `Accept` header does not include
-encoding information and matches one of the officially recognized GraphQL media
-types, then `utf-8` MUST be assumed (e.g. for header
-`Content-Type: application/graphql-response+json`, UTF-8 encoding would be
-assumed).
-
-# Request
+## Executing an operation
 
 A server MUST support POST for execution at each endpoint that accepts GraphQL
 operations and SHOULD support QUERY wherever query operations can be executed.
+
+A POST request instructs the server to perform a query or mutation. Clients
+SHOULD use QUERY for query operations when the target supports it. A base
+endpoint MAY accept additional POST encodings.
+
+A [QUERY](https://httpwg.org/specs/rfc10008.html) request instructs the server
+to perform a query operation. It follows the same request and response rules as
+POST, with the safe and idempotent semantics defined by RFC 10008. In
+particular, reuse of a cached response must account for the request content as
+well as the target URL. If the target accepts QUERY but the selected operation
+is not a query, the server MUST halt execution and respond with `422`. If the
+method is unavailable at the target, the server returns `405` with `Allow`.
+
+POST and QUERY MUST carry a nonempty body and an explicit `Content-Type`. The
+server MUST reject a missing or unsupported media type before executing the
+operation and SHOULD use `415`. An empty body is invalid even when the URL fully
+identifies an operation without variables; the client sends `{}` in that case.
+
+The server returns a [GraphQL result](#sec-Response) or
+[batch results](#sec-Batch-responses). The client indicates the response media
+types it accepts in the `Accept` header.
 
 ## OPTIONS
 
@@ -299,7 +271,12 @@ size. An absent capability makes no claim of support. Clients MUST establish
 support for variable batching through service capabilities or out-of-band
 configuration before using it.
 
-## GraphQL-over-HTTP Request
+# Full document requests
+
+Use `application/graphql-request+json` to send a GraphQL document to the base
+endpoint via QUERY or POST. The request body is a UTF-8 JSON object. The
+dedicated media type lets a server identify a GraphQL request before parsing the
+body.
 
 :: A _GraphQL-over-HTTP request_ identifies one GraphQL operation and supplies
 its inputs. In a full document request the parameters are:
@@ -315,12 +292,6 @@ its inputs. In a full document request the parameters are:
 - {extensions} - (_Optional_, map): This entry is reserved for implementers to
   extend the protocol however they see fit, as specified in
   [the Response section of the GraphQL specification](https://spec.graphql.org/draft/#sec-Response-Format).
-
-At a persisted-operation URL the path supplies {query} and {operationName}. The
-request body MUST omit both members; the server MUST reject either member, even
-if its value matches the URL or is `null`, before executing the operation.
-Status code `422` SHOULD be used. The only defined input members are {variables}
-and {extensions}.
 
 Note: When comparing a _GraphQL-over-HTTP request_ against the term
 ["request"](https://spec.graphql.org/draft/#request) in the GraphQL
@@ -344,31 +315,359 @@ request_.
 Note: So long as it is a string, {query} does not have to parse or validate to
 be part of a well-formed _GraphQL-over-HTTP request_.
 
-## Accept
+A server MUST reject a body whose shape does not match its declared media type,
+including a top-level array. The following member rules also apply to the
+[inputs for a persisted operation](#sec-Persisted-operations).
 
-A client MUST indicate the media types that it supports in responses using the
-`Accept` HTTP header; this header is specified in
-[IETF RFC 9110](https://httpwg.org/specs/rfc9110.html#field.accept).
+All other property names are reserved for future expansion. Implementers MUST
+NOT add additional properties to the request object; additional information
+should instead use other means, for example HTTP headers or an
+implementer-scoped entry in the {extensions} object.
 
-Note: If a client does not supply the `Accept` header then the server may
-respond with an error, or with any content type it chooses (including serving a
-valid GraphQL response under a media type of its choosing). To ensure your
-client gets something useful, it needs to indicate the media types it supports.
+Servers receiving a request with additional properties MUST ignore properties
+they do not understand.
 
-For a single execution the client MUST include
-`application/graphql-response+json` in `Accept`. For a variable batch it MUST
-accept at least one batch response media type and SHOULD also accept
-`application/graphql-response+json` for a request-wide error.
+Specifying `null` for optional request parameters is equivalent to not
+specifying them at all.
 
-:: A _legacy client_ is a client that does not support responses using the
-`application/graphql-response+json` media type, and thus does not conform to
-this specification.
+## Example
 
-For a single execution, if it is not known that the server supports
-`application/graphql-response+json`, the client SHOULD set the `Accept` header
-to `application/graphql-response+json, application/json;q=0.9`.
+If we wanted to execute the following GraphQL query:
 
-## GET
+```raw graphql example
+query ($id: ID!) {
+  user(id: $id) {
+    name
+  }
+}
+```
+
+With the following query variables:
+
+```json example
+{
+  "id": "QVBJcy5ndXJ1"
+}
+```
+
+This request could be sent via HTTP QUERY to the base URL using the JSON
+encoding with the headers:
+
+```headers example
+Content-Type: application/graphql-request+json
+Accept: application/graphql-response+json
+```
+
+And the body:
+
+```json example
+{
+  "query": "query ($id: ID!) {\n  user(id: $id) {\n    name\n  }\n}",
+  "variables": {
+    "id": "QVBJcy5ndXJ1"
+  }
+}
+```
+
+## Legacy JSON encoding
+
+A base endpoint that accepts full documents MUST continue to support
+`application/json` for POST. This deprecated encoding represents the same
+request members as a JSON object, with {variables} restricted to a single map.
+Servers MUST reject a variables array with this media type.
+
+## Variable batching
+
+:: A _variable batch_ supplies a nonempty array of variables maps to one
+operation using either `application/graphql-request+json` or
+`application/graphql-operation-input+json`. A single-element array is a batch.
+An omitted {variables} member or a single map requests one ordinary result.
+
+For example, a client may need the stock of products from several vendors:
+
+```graphql example
+query ($vendorId: ID!, $productId: ID!) {
+  vendor(id: $vendorId) {
+    id
+    name
+    stock(productId: $productId) {
+      count
+      nextDeliveryDue
+      product {
+        id
+        name
+      }
+    }
+  }
+}
+```
+
+To execute the operation once for each vendor and product pair in one HTTP
+request, the client could include
+`"variables": [{"vendorId":"A","productId":"1"},{"vendorId":"B","productId":"2"}]`
+in the request object.
+
+For a variable batch, before starting any execution the server MUST check the
+entire request shape (including that every array element is a map), resolve the
+document, parse and validate it, select the operation, and check method, batch
+support, and response negotiation. A failure at any of these stages rejects the
+whole request. Previously established parsing and validation results may be
+reused when valid for the document and schema. A server that does not support
+batching for the selected operation MUST reject a variables array before
+execution. If the server rejects the batch because of its entry count or an
+unsupported combination of inputs, it SHOULD use `422`; if the request body is
+too large it SHOULD use `413`.
+
+For an accepted batch the server MUST execute the selected operation
+independently for each map, including coercing that entry's variables. A
+coercion failure yields a GraphQL request error result for that entry alone. The
+server MAY schedule executions in any order, including concurrently. Servers
+SHOULD serialize executions of mutations to limit concurrency. Clients MUST NOT
+rely on execution order, timing, or atomicity across entries.
+
+Note: Within each execution, GraphQL execution semantics continue to apply.
+Servers may share batching mechanisms, such as batch resolvers, across
+executions where it is safe to do so.
+
+# Persisted operations
+
+:: A _persisted operation_ is an operation selected from an executable GraphQL
+document already known to the service and addressed by its own URL. Persisted
+operations can serve as an operation allow-list, improve caching, and reduce the
+bandwidth consumed by sending the full document on each request.
+
+To use a persisted operation, the client must possess a document identifier and
+the server must be able to retrieve the corresponding document. How they achieve
+this is implementation-specific. For example, documents may be registered in a
+trusted store at client build time.
+
+## Selecting an operation
+
+The URL is formed by appending the path segments
+`operation/{documentId}/{operationName}` to the base path, separated by single
+slashes. For example, `/graphql/operation/123456/GetUser` selects the operation
+named `GetUser` in document `123456`. The final segment MUST be the exact
+GraphQL operation name, or `-` for an anonymous operation. A single named
+operation still requires its name in the URL. For example,
+`/graphql/operation/654321/-` selects the anonymous operation in document
+`654321`.
+
+When processing an execution request, the server MUST resolve the identifier and
+select exactly the operation indicated by the URL. It MUST return `404` if the
+identifier or selected operation does not exist, including when `-` identifies
+no anonymous operation.
+
+Note: Including the identifier and operation name in the path lets HTTP tooling
+apply rate limits, collect metrics, and log access to individual operations
+without parsing the request body.
+
+## Operation inputs
+
+The body of an `application/graphql-operation-input+json` request is a UTF-8
+JSON object containing the inputs for the operation identified by the URL:
+
+- {variables} is an optional map, or a nonempty list of maps for a
+  [variable batch](#sec-Variable-batching).
+- {extensions} is an optional map with the same meaning as in a
+  [full document request](#sec-Full-document-requests).
+
+At a persisted-operation URL the path supplies {query} and {operationName}. The
+request body MUST omit both members; the server MUST reject either member, even
+if its value matches the URL or is `null`, before executing the operation.
+Status code `422` SHOULD be used.
+
+For example, the following request invokes a persisted mutation without
+variables:
+
+```example
+POST /graphql/operation/987654/MarkAsRead HTTP/1.1
+Host: example.org
+Content-Type: application/graphql-operation-input+json
+Content-Length: 2
+Accept: application/graphql-response+json
+
+{}
+```
+
+A query registered as `GetUser` with a required `$id: ID!` variable can also
+receive multiple sets of variables:
+
+```example
+QUERY /graphql/operation/123456/GetUser HTTP/1.1
+Host: example.org
+Content-Length: 29
+Content-Type: application/graphql-operation-input+json
+Accept: application/graphql-batch-response, application/graphql-response+json
+
+{"variables":[{},{"id":"B"}]}
+```
+
+## Document identifiers
+
+:: A _document identifier_ is a string-based identifier that uniquely identifies
+a GraphQL Document.
+
+Note: Even if the selection sets are identical, whitespace changes may change
+the locations reported in errors and thus require distinct identifiers.
+
+Within a service, a _document identifier_ MUST NOT be reassigned to different
+source text. Identifiers are case-sensitive. Clients MUST use the identifier
+characters literally in the path segment. The first character MUST NOT be a
+period or colon.
+
+A _document identifier_ must either be a _prefixed document identifier_ or a
+_custom document identifier_.
+
+A _document identifier_ must only contain colons (`:`) and characters that are
+defined as
+[`unreserved` in RFC3986](https://datatracker.ietf.org/doc/html/rfc3986#section-2.3)
+(alphanumeric characters (`A-Z`, `a-z`, `0-9`), dashes (`-`), periods (`.`),
+underscores (`_`), and tildes (`~`)).
+
+DocumentIdentifier ::
+
+- PrefixedDocumentIdentifier
+- CustomDocumentIdentifier
+
+PrefixedDocumentIdentifier ::
+
+- InitialCharacter UnreservedCharacter\* PrefixedDocumentIdentifierContinue+
+
+PrefixedDocumentIdentifierContinue ::
+
+- Colon UnreservedCharacter\*
+
+CustomDocumentIdentifier ::
+
+- InitialCharacter UnreservedCharacter\* [lookahead != Colon]
+
+InitialCharacter ::
+
+- Letter
+- Digit
+- `-`
+- `_`
+- `~`
+
+UnreservedCharacter ::
+
+- Letter
+- Digit
+- `-`
+- `.`
+- `_`
+- `~`
+
+Letter :: one of
+
+- `A` `B` `C` `D` `E` `F` `G` `H` `I` `J` `K` `L` `M`
+- `N` `O` `P` `Q` `R` `S` `T` `U` `V` `W` `X` `Y` `Z`
+- `a` `b` `c` `d` `e` `f` `g` `h` `i` `j` `k` `l` `m`
+- `n` `o` `p` `q` `r` `s` `t` `u` `v` `w` `x` `y` `z`
+
+Digit :: one of
+
+- `0` `1` `2` `3` `4` `5` `6` `7` `8` `9`
+
+Colon :: `:`
+
+### Prefixed document identifiers
+
+:: A _prefixed document identifier_ is a document identifier that contains at
+least one colon symbol (`:`). The text before the first colon symbol is called
+the {prefix}, and the text after it is called the {payload}. The {prefix}
+identifies the method of identification used. Applications may use their own
+identification methods by ensuring that the prefix starts `x-`; otherwise, all
+prefixes are reserved for standardization. For example,
+`x-hive:app~1.0.0~123456` uses a private scheme.
+
+### SHA-256 hex document identifiers
+
+:: A _SHA256 hex document identifier_ is a _prefixed document identifier_ where
+{prefix} is `sha256` and {payload} is 64 hexadecimal characters (in lower case).
+
+The payload of a _SHA256 hex document identifier_ must be produced via the
+lower-case hexadecimal encoding of the SHA256 hash (as specified in
+[RFC4634](https://datatracker.ietf.org/doc/html/rfc4634)) of the Source Text of
+the GraphQL Document (as specified in
+[the Language section of the GraphQL specification](https://spec.graphql.org/draft/#sec-Language))
+encoded using the UTF-8 character set.
+
+A service which supports persisted operations SHOULD support the _SHA256 hex
+document identifier_ for compatibility.
+
+#### Example
+
+The following GraphQL query (with no trailing newline):
+
+```graphql example
+query ($id: ID!) {
+  user(id: $id) {
+    name
+  }
+}
+```
+
+Would have the following _SHA256 hex document identifier_:
+
+```example
+sha256:7dba4bd717b41f10434822356a93c32b1fb4907b983e854300ad839f84cdcd6e
+```
+
+Whereas the same query with all optional whitespace omitted:
+
+```raw graphql example
+query($id:ID!){user(id:$id){name}}
+```
+
+Would have this different _SHA256 hex document identifier_:
+
+```example
+sha256:71f7dc5758652baac68e4a10c50be732b741c892ade2883a99358f52b555286b
+```
+
+A persisted document may contain multiple (named) operations and fragments too;
+so the following GraphQL document (with no trailing newline):
+
+```graphql example
+query UserName($id: ID!) {
+  user(id: $id) {
+    name
+  }
+}
+
+query FriendsNames($id: ID!) {
+  user(id: $id) {
+    ...User
+    friends {
+      ...User
+    }
+  }
+}
+
+fragment User on User {
+  id
+  name
+}
+```
+
+Would have the following _SHA256 hex document identifier_:
+
+```example
+sha256:517c56d2ba0779653b7698881207f749509f331bdaccbe951a82c378bc869556
+```
+
+### Custom document identifiers
+
+:: A _custom document identifier_ is a document identifier that contains no
+colon symbols (`:`). The meaning of a custom document identifier is
+implementation specific.
+
+Note: A 32 character hexadecimal lower-case _custom document identifier_ is
+likely to be an MD5 hash of the GraphQL document, as traditionally used by
+Relay.
+
+# Legacy GET requests
 
 The full document GET encoding is deprecated. Servers MAY support it at the base
 URL. Clients SHOULD use it only when it is supported and QUERY is unavailable.
@@ -412,7 +711,7 @@ methods within HTTP.
 Note: If status code `405` is used then the `Allow` header must be included as
 required by [IETF RFC 9110](https://httpwg.org/specs/rfc9110.html#status.405).
 
-### Example
+## Example
 
 If we wanted to execute the following GraphQL query:
 
@@ -429,147 +728,8 @@ With the following query variables:
 This request could be sent via an HTTP GET as follows:
 
 ```url example
-https://example.com/graphql?query=query(%24id%3A%20ID!)%7Buser(id%3A%24id)%7Bname%7D%7D&variables=%7B%22id%22%3A%22QVBJcy5ndXJ1%22%7D
+https://example.com/graphql?query=query(%24id%3AID!)%7Buser(id%3A%24id)%7Bname%7D%7D&variables=%7B%22id%22%3A%22QVBJcy5ndXJ1%22%7D
 ```
-
-## POST
-
-A POST request can execute a query or mutation. Clients SHOULD use QUERY for
-query operations when supported. At a base URL accepting full documents the
-server MUST support POST with `application/graphql-request+json` and, for
-compatibility, `application/json`. The latter encoding is deprecated and accepts
-a single variables map. A server MAY accept additional encodings at the base
-URL. A persisted-operation endpoint MUST accept only
-`application/graphql-operation-input+json` for POST.
-
-## QUERY
-
-QUERY executes a query operation and follows
-[RFC 10008](https://www.rfc-editor.org/rfc/rfc10008.html), including its safe
-and idempotent method semantics and its rules for caching. In particular, reuse
-of a cached response must account for the request content as well as the target
-URL. QUERY uses the same request parameters, body encoding and response
-negotiation as POST. A server supporting QUERY for full documents MUST accept
-`application/graphql-request+json`. For persisted operations it MUST accept only
-`application/graphql-operation-input+json`.
-
-If the method is unavailable at the target, the server returns `405` with
-`Allow`. If the target accepts QUERY but the selected operation is not a query,
-the server MUST reject the request before execution with `422`.
-
-## Request body
-
-POST and QUERY MUST carry a nonempty body and an explicit `Content-Type`. The
-server MUST reject a missing or unsupported media type before executing the
-operation and SHOULD use `415`. An empty body is invalid even when the URL fully
-identifies an operation without variables; the client sends `{}` in that case.
-
-For example, the following request invokes a persisted mutation without
-variables:
-
-```example
-POST /graphql/operation/987654/MarkAsRead HTTP/1.1
-Host: example.org
-Content-Type: application/graphql-operation-input+json
-Content-Length: 2
-Accept: application/graphql-response+json
-
-{}
-```
-
-The three JSON request encodings use a single UTF-8 JSON object. The members of
-`application/graphql-request+json` and `application/json` are the full document
-request parameters. The members of `application/graphql-operation-input+json`
-are the inputs for the operation identified by the URL. The server MUST reject a
-body whose shape does not match the declared media type, including a top-level
-array. It MUST NOT interpret a variables array as a single execution.
-
-All other property names are reserved for future expansion. Implementers MUST
-NOT add additional properties to the request object; additional information
-should instead use other means, for example HTTP headers or an
-implementer-scoped entry in the {extensions} object.
-
-Servers receiving a request with additional properties MUST ignore properties
-they do not understand.
-
-Specifying `null` for optional request parameters is equivalent to not
-specifying them at all.
-
-### Example
-
-If we wanted to execute the following GraphQL query:
-
-```raw graphql example
-query ($id: ID!) {
-  user(id: $id) {
-    name
-  }
-}
-```
-
-With the following query variables:
-
-```json example
-{
-  "id": "QVBJcy5ndXJ1"
-}
-```
-
-This request could be sent via HTTP QUERY to the base URL using the JSON
-encoding with the headers:
-
-```headers example
-Content-Type: application/graphql-request+json
-Accept: application/graphql-response+json
-```
-
-And the body:
-
-```json example
-{
-  "query": "query ($id: ID!) {\n  user(id: $id) {\n    name\n  }\n}",
-  "variables": {
-    "id": "QVBJcy5ndXJ1"
-  }
-}
-```
-
-## Variable batching
-
-:: A _variable batch_ supplies a nonempty array of variables maps to one
-operation using either `application/graphql-request+json` or
-`application/graphql-operation-input+json`. A single-element array is a batch.
-An omitted {variables} member or a single map requests one ordinary result. For
-example, a query operation registered as `GetUser` in document `123456` with a
-required `$id: ID!` variable can be requested with two sets of inputs:
-
-```example
-QUERY /graphql/operation/123456/GetUser HTTP/1.1
-Host: example.org
-Content-Length: 29
-Content-Type: application/graphql-operation-input+json
-Accept: application/graphql-batch-response, application/graphql-response+json
-
-{"variables":[{},{"id":"B"}]}
-```
-
-For a variable batch, before starting any execution the server MUST check the
-entire request shape (including that every array element is a map), resolve the
-document, parse and validate it, select the operation, and check method, batch
-support, and response negotiation. A failure at any of these stages rejects the
-whole request. Previously established parsing and validation results may be
-reused when valid for the document and schema. A server that does not support
-batching for the selected operation MUST reject a variables array before
-execution. If the server rejects the batch because of its entry count or an
-unsupported combination of inputs, it SHOULD use `422`; if the request body is
-too large it SHOULD use `413`.
-
-For an accepted batch the server MUST execute the selected operation
-independently for each map, including coercing that entry's variables. A
-coercion failure yields a GraphQL request error result for that entry alone. The
-server MAY schedule executions in any order, including concurrently. Servers
-SHOULD serialize executions of mutations to limit concurrency. Clients MUST NOT
-rely on execution order, timing, or atomicity across entries.
 
 # Response
 
@@ -604,7 +764,103 @@ header, and SHOULD indicate the encoding (e.g.
 `application/graphql-response+json; charset=utf-8`).
 
 A server MUST support responses using the `application/graphql-response+json`
-media type.
+media type. It encodes a GraphQL result as a UTF-8 JSON object with the
+following members:
+
+- {data} - (_Optional_, _Nullable_, map): the result of the execution of the
+  requested operation if present. That result may be null if execution errors
+  prevented the formation of data. Absent when a
+  [request error](https://spec.graphql.org/draft/#request-error) happened.
+- {errors} - (_Optional_, list): a list of
+  [errors](https://spec.graphql.org/draft/#sec-Errors) as specified in the
+  GraphQL specification. Present and nonempty if any errors occurred.
+- {extensions} - an optional object (map) reserved for implementers to extend
+  the protocol however they see fit, as specified in
+  [the Response section of the GraphQL specification](https://spec.graphql.org/draft/#sec-Response-Format).
+
+### Example results
+
+A successful response to the
+[full document example](#sec-Full-document-requests.Example) carries this
+header:
+
+```headers example
+Content-Type: application/graphql-response+json
+```
+
+And a body containing {data}:
+
+```json example
+{
+  "data": {
+    "user": {
+      "name": "Luke"
+    }
+  }
+}
+```
+
+A partial response would also contain {errors}:
+
+```json example
+{
+  "data": {
+    "user": {
+      "name": null
+    }
+  },
+  "errors": [
+    {
+      "message": "An error occurred resolving field 'name'",
+      "path": ["user", "name"]
+    }
+  ]
+}
+```
+
+If we wanted to send an invalid query:
+
+```raw graphql example
+query {
+  someInvalidField
+}
+```
+
+The response would not contain any {data}:
+
+```json example
+{
+  "errors": [
+    {
+      "message": "Cannot request 'someInvalidField' on type 'Query'"
+    }
+  ]
+}
+```
+
+## Content negotiation
+
+A client MUST indicate the media types that it supports in responses using the
+`Accept` HTTP header; this header is specified in
+[IETF RFC 9110](https://httpwg.org/specs/rfc9110.html#field.accept).
+
+Note: If a client does not supply the `Accept` header then the server may
+respond with an error, or with any content type it chooses (including serving a
+valid GraphQL response under a media type of its choosing). To ensure your
+client gets something useful, it needs to indicate the media types it supports.
+
+For a single execution the client MUST include
+`application/graphql-response+json` in `Accept`. For a variable batch it MUST
+accept at least one batch response media type and SHOULD also accept
+`application/graphql-response+json` for a request-wide error.
+
+:: A _legacy client_ is a client that does not support responses using the
+`application/graphql-response+json` media type, and thus does not conform to
+this specification.
+
+For a single execution, if it is not known that the server supports
+`application/graphql-response+json`, the client SHOULD set the `Accept` header
+to `application/graphql-response+json, application/json;q=0.9`.
 
 :: A _legacy server_ is a server that does not support responses using the
 `application/graphql-response+json` media type, and thus does not conform to
@@ -651,71 +907,6 @@ Note: It is unlikely that a client can process a response that does not match
 one of the media types it has requested, hence `406 Not Acceptable` being the
 recommended response. However, the server authors may know better about the
 specific clients consuming their endpoint, thus both approaches are permitted.
-
-## Batch responses
-
-Servers supporting variable batching MUST support both batch response media
-types. The server MUST choose an acceptable batch representation according to
-the client's `Accept` preferences before execution. If neither type is
-acceptable, the server MUST reject the batch with `406`. When rejecting a batch
-as a whole, a server producing a GraphQL request error result MUST encode it as
-`application/graphql-response+json`, even if the client accepted only batch
-media types. Clients must inspect the actual response media type.
-
-For an accepted batch the HTTP status MUST be
-[`207 Multi-Status`](https://www.rfc-editor.org/rfc/rfc4918.html#section-11.1),
-including when all entries succeed or all fail. Both batch representations
-encode exactly one result object per variables map, in any order. Each object
-contains the members of its GraphQL result and the following required integers:
-
-- {variablesIndex} is the zero-based index of the map in the request's
-  {variables} array.
-- {statusCode} is the HTTP status code for this result under the
-  [single-result status rules](#sec-Status-Codes), as if that entry had been
-  requested alone with `application/graphql-response+json`.
-
-The member {requestIndex} is reserved for future use and MUST be omitted. When
-decoding either batch representation, clients MUST ignore unrecognized members.
-They MUST treat a duplicate, out-of-range, or missing index as an invalid or
-incomplete response. Absence of a result after an interrupted response does not
-establish that its mutation was never executed.
-
-### application/graphql-batch-response
-
-Encode each result as a single UTF-8 JSON object on its own line, as in
-[JSON Lines](https://jsonlines.org/). End each record with LF; clients MUST also
-accept CRLF. A server MAY flush spaces, tabs, or carriage returns before the
-next object to keep the connection active. Every terminated line MUST contain a
-result; a whitespace-only line is invalid. HTTP chunk boundaries have no
-significance. For the preceding request, the second result might arrive first:
-
-```example
-{"variablesIndex":1,"statusCode":200,"data":{"user":{"name":"B"}}}
-{"variablesIndex":0,"statusCode":422,"errors":[{"message":"Variable $id is required."}]}
-```
-
-### application/graphql-batch-response+json
-
-Encode a single UTF-8 JSON object with a {results} array of the same indexed
-result objects. Servers MAY write entries as they become available. Clients may
-also parse the complete body as one JSON value:
-
-```json example
-{
-  "results": [
-    {
-      "variablesIndex": 1,
-      "statusCode": 200,
-      "data": { "user": { "name": "B" } }
-    },
-    {
-      "variablesIndex": 0,
-      "statusCode": 422,
-      "errors": [{ "message": "Variable $id is required." }]
-    }
-  ]
-}
-```
 
 ## Validation
 
@@ -901,6 +1092,98 @@ Note: The GraphQL specification
 [differentiates execution errors from request errors](https://spec.graphql.org/draft/#sec-Handling-Field-Errors)
 and refers to the situation wherein a _GraphQL execution error_ occurs as a
 partial response; it still indicates successful execution.
+
+# Batch responses
+
+Servers supporting variable batching MUST support both batch response media
+types. The server MUST choose an acceptable batch representation according to
+the client's `Accept` preferences before execution. If neither type is
+acceptable, the server MUST reject the batch with `406`. When rejecting a batch
+as a whole, a server producing a GraphQL request error result MUST encode it as
+`application/graphql-response+json`, even if the client accepted only batch
+media types. Clients must inspect the actual response media type.
+
+For an accepted batch the HTTP status MUST be
+[`207 Multi-Status`](https://www.rfc-editor.org/rfc/rfc4918.html#section-11.1),
+including when all entries succeed or all fail. Both batch representations
+encode exactly one result object per variables map, in any order. Each object
+contains the members of its GraphQL result and the following required integers:
+
+- {variablesIndex} is the zero-based index of the map in the request's
+  {variables} array.
+- {statusCode} is the HTTP status code for this result under the
+  [single-result status rules](#sec-Status-Codes), as if that entry had been
+  requested alone with `application/graphql-response+json`.
+
+The member {requestIndex} is reserved for future use and MUST be omitted. When
+decoding either batch representation, clients MUST ignore unrecognized members.
+They MUST treat a duplicate, out-of-range, or missing index as an invalid or
+incomplete response. Absence of a result after an interrupted response does not
+establish that its mutation was never executed.
+
+## application/graphql-batch-response
+
+Encode each result as a single UTF-8 JSON object on its own line, as in
+[JSON Lines](https://jsonlines.org/). End each record with LF; clients MUST also
+accept CRLF. A server MAY flush spaces, tabs, or carriage returns before the
+next object to keep the connection active. Every terminated line MUST contain a
+result; a whitespace-only line is invalid. HTTP chunk boundaries have no
+significance. For the batch in [Operation inputs](#sec-Operation-inputs), the
+second result might arrive first:
+
+```example
+{"variablesIndex":1,"statusCode":200,"data":{"user":{"name":"B"}}}
+{"variablesIndex":0,"statusCode":422,"errors":[{"message":"Variable $id is required."}]}
+```
+
+## application/graphql-batch-response+json
+
+Encode a single UTF-8 JSON object with a {results} array of the same indexed
+result objects. Servers MAY write entries as they become available. Clients may
+also parse the complete body as one JSON value:
+
+```json example
+{
+  "results": [
+    {
+      "variablesIndex": 1,
+      "statusCode": 200,
+      "data": { "user": { "name": "B" } }
+    },
+    {
+      "variablesIndex": 0,
+      "statusCode": 422,
+      "errors": [{ "message": "Variable $id is required." }]
+    }
+  ]
+}
+```
+
+# Media types
+
+The GraphQL specification allows for many
+[serialization formats to be implemented](https://spec.graphql.org/draft/#sec-Serialization-Format).
+Servers and clients MUST support JSON and MAY support other, additional
+serialization formats.
+
+Note: Allowing other media types, particularly on requests, can be insecure.
+
+The following are the officially recognized GraphQL media types:
+
+| Name                                       | Description                                                                               |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `application/graphql-request+json`         | [Full document request](#sec-Full-document-requests)                                      |
+| `application/graphql-operation-input+json` | [Inputs for a persisted operation](#sec-Operation-inputs)                                 |
+| `application/json`                         | [Deprecated full document request encoding](#sec-Legacy-JSON-encoding)                    |
+| `application/graphql-response+json`        | [Single GraphQL result](#sec-Response)                                                    |
+| `application/graphql-batch-response`       | [Newline-delimited variable batch results](#sec-application-graphql-batch-response)       |
+| `application/graphql-batch-response+json`  | [Variable batch results in one JSON object](#sec-application-graphql-batch-response-json) |
+
+If the media type in a `Content-Type` or `Accept` header does not include
+encoding information and matches one of the officially recognized GraphQL media
+types, then `utf-8` MUST be assumed (e.g. for header
+`Content-Type: application/graphql-response+json`, UTF-8 encoding would be
+assumed).
 
 # Non-normative notes
 
