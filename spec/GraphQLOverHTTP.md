@@ -104,9 +104,11 @@ time.
 
 # Endpoints
 
-A client starts with the base endpoint of a GraphQL service. It can request the
-execution of an ad hoc operation there or a persisted operation beneath it,
-depending on which endpoints the service exposes.
+A client starts with the base endpoint of a GraphQL service, such as `/graphql`.
+To execute an [ad hoc operation](#sec-Ad-hoc-operations), the client sends the
+GraphQL document to that endpoint. To execute a
+[persisted operation](#sec-Persisted-operations), the client sends its inputs to
+a URL that identifies an operation already known to the service.
 
 A _server_ MUST enable GraphQL requests to one or more GraphQL schemas.
 
@@ -137,9 +139,11 @@ requests.
 :: The _base endpoint_ is the entry point for a GraphQL service (for example,
 `/graphql`). A service MUST accept ad hoc operations at its base endpoint,
 expose persisted operations beneath it, or support both. A service offering only
-persisted operations still serves discovery at its base endpoint; POST there
-MUST return `405` with an `Allow` header. A service offering only ad hoc
-operations returns `404` for persisted-operation URLs.
+persisted operations MUST still answer [OPTIONS](#sec-OPTIONS) at its base
+endpoint. A client sends OPTIONS to learn which HTTP methods that endpoint
+supports. A POST request there MUST return `405 Method Not Allowed` with an
+`Allow` header listing the supported methods. A service offering only ad hoc
+operations returns `404 Not Found` for persisted operation URLs.
 
 It is a common convention to end the path component of the URL with `/graphql`,
 for example:
@@ -199,9 +203,11 @@ server MUST reject a missing or unsupported media type before executing the
 operation and SHOULD use `415`. An empty body is invalid even when the URL fully
 identifies an operation without variables; the client sends `{}` in that case.
 
-The server returns a [GraphQL result](#sec-Response) or
-[batch results](#sec-Batch-responses). The client indicates the response media
-types it accepts in the `Accept` header.
+The client uses the `Accept` header to tell the server which response formats it
+can read. For a single execution the server returns a
+[GraphQL result](#sec-Response). When the client supplies a list of variable
+maps for the same operation in a [variable batch](#sec-Variable-batching), the
+server returns one [result per set](#sec-Batch-responses).
 
 ## OPTIONS
 
@@ -216,18 +222,21 @@ deployed service, including its intermediaries, supports it and the target
 allows query operations. An endpoint for a mutation or subscription MUST NOT
 advertise QUERY.
 
-Discovery is subject to the service's access policy. A service MAY conceal a
-private operation with the same `404` it uses for an unknown operation. Earlier
-versions of this specification did not require OPTIONS. Clients MUST use
-out-of-band configuration for information they need but cannot discover.
+The service's access policy also applies to OPTIONS requests. A service MAY
+conceal a private operation with the same `404` it uses for an unknown
+operation. Earlier versions of this specification did not require OPTIONS.
+Clients MUST use configuration supplied separately, for example at deployment
+time, for any information they need but cannot obtain from the service.
 
 ### Service capabilities
 
-A service MAY publish its service capabilities as an `application/json` document
-retrievable via HTTP GET. If it does, a successful OPTIONS response at the base
-endpoint MUST include a `Link` header identifying the document using the
-relation `https://http-spec.graphql.org/rel/capabilities`. The link target is a
-URI reference as specified in
+A service capability describes a feature that clients can use, such as support
+for persisted operations. A service MAY publish its capabilities in a JSON
+document that clients can retrieve with HTTP GET
+(`Content-Type: application/json`). If it does, a successful OPTIONS response at
+the base endpoint MUST include a `Link` header identifying the document using
+the relation `https://http-spec.graphql.org/rel/capabilities`. The link target
+is a URI reference as specified in
 [RFC 8288](https://www.rfc-editor.org/rfc/rfc8288.html#section-3.1) and may be
 on a different origin. For example:
 
@@ -1109,13 +1118,15 @@ partial response; it still indicates successful execution.
 
 # Batch responses
 
-Servers supporting variable batching MUST support both batch response media
-types. The server MUST choose an acceptable batch representation according to
-the client's `Accept` preferences before execution. If neither type is
-acceptable, the server MUST reject the batch with `406`. When rejecting a batch
-as a whole, a server producing a GraphQL request error result MUST encode it as
-`application/graphql-response+json`, even if the client accepted only batch
-media types. Clients must inspect the actual response media type.
+Servers supporting variable batching MUST offer two response formats:
+`application/graphql-batch-response` delivers one JSON result per line, and
+`application/graphql-batch-response+json` collects the indexed results in a
+single JSON object. The server MUST choose an acceptable batch representation
+according to the client's `Accept` preferences before execution. If neither type
+is acceptable, the server MUST reject the batch with `406`. When rejecting a
+batch as a whole, a server producing a GraphQL request error result MUST encode
+it as `application/graphql-response+json`, even if the client accepted only
+batch media types. Clients must inspect the actual response media type.
 
 For an accepted batch the HTTP status MUST be
 [`207 Multi-Status`](https://www.rfc-editor.org/rfc/rfc4918.html#section-11.1),
