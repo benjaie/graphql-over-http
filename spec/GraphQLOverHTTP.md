@@ -104,9 +104,9 @@ time.
 
 # Endpoints
 
-A client starts with the base URL of a GraphQL service. It can send a full
-document there or address a particular persisted operation beneath it, depending
-on which endpoints the service exposes.
+A client starts with the base URL of a GraphQL service. It can submit an ad hoc
+operation there or address a persisted operation beneath it, depending on which
+endpoints the service exposes.
 
 A _server_ MUST enable GraphQL requests to one or more GraphQL schemas.
 
@@ -134,10 +134,10 @@ GraphQL requests.
 ## Base endpoint
 
 :: A GraphQL service has a _base URL_ (for example, `/graphql`). A service MUST
-accept full documents at its base URL, expose persisted operations beneath it,
-or support both. A service offering only persisted operations still serves
+accept ad hoc operations at its base URL, expose persisted operations beneath
+it, or support both. A service offering only persisted operations still serves
 discovery at its base URL; POST there MUST return `405` with an `Allow` header.
-A service offering only full documents returns `404` for persisted-operation
+A service offering only ad hoc operations returns `404` for persisted-operation
 URLs.
 
 It is a common convention to end the path component of the URL with `/graphql`,
@@ -155,11 +155,11 @@ https://product.example.com/graphql
 https://example.com/product/graphql
 ```
 
-At a base endpoint that accepts full documents, the server MUST accept POST with
-`application/graphql-request+json` and the deprecated `application/json`. A
+At a base endpoint that accepts ad hoc operations, the server MUST accept POST
+with `application/graphql-request+json` and the deprecated `application/json`. A
 server supporting QUERY there MUST accept `application/graphql-request+json`.
-Both methods take the [full document request](#sec-Full-document-requests) in
-the body. A server MAY also support the
+Both methods carry the [document and its inputs](#sec-Ad-hoc-operations) in the
+request body. A server MAY also support the
 [legacy GET encoding](#sec-Legacy-GET-requests).
 
 ## Persisted operation endpoints
@@ -251,7 +251,7 @@ supplied for the GraphQL endpoint.
 ```json example
 {
   "graphql.fragmentArguments": true,
-  "graphql.http.fullDocumentRequests": true,
+  "graphql.http.adhocOperations": true,
   "graphql.http.persistedOperations": true,
   "graphql.http.persistedOperations.sha256": true,
   "graphql.http.query.variableBatching": "10",
@@ -261,8 +261,8 @@ supplied for the GraphQL endpoint.
 
 The following service capabilities describe the request forms available:
 
-- `graphql.http.fullDocumentRequests` indicates that the base endpoint accepts
-  full documents.
+- `graphql.http.adhocOperations` indicates that the base endpoint accepts ad hoc
+  operations.
 - `graphql.http.persistedOperations` indicates support for the
   [persisted operation endpoints](#sec-Persisted-operations).
 - `graphql.http.persistedOperations.sha256` indicates that the service supports
@@ -273,15 +273,16 @@ These capabilities have no string value and are represented by `true`. They
 describe the service without listing individual operations.
 [Variable batching](#sec-Variable-batching) defines the batching capabilities.
 
-# Full document requests
+# Ad hoc operations
 
-Use `application/graphql-request+json` to send a GraphQL document to the base
-endpoint via QUERY or POST. The request body is a UTF-8 JSON object. The
-dedicated media type lets a server identify a GraphQL request before parsing the
-body.
+An _ad hoc operation_ is an operation whose document the client supplies in the
+request, without requiring prior registration. Use
+`application/graphql-request+json` to submit it to the base endpoint via QUERY
+or POST. The request body is a UTF-8 JSON object. The dedicated media type lets
+a server identify a GraphQL request before parsing the body.
 
 :: A _GraphQL-over-HTTP request_ identifies one GraphQL operation and supplies
-its inputs. In a full document request the parameters are:
+its inputs. For an ad hoc operation the request parameters are:
 
 - {query} - (_Required_, string): The string representation of the Source Text
   of a GraphQL Document as specified in
@@ -352,7 +353,7 @@ specifying them at all.
 
 ## Legacy JSON encoding
 
-A base endpoint that accepts full documents MUST continue to support
+A base endpoint that accepts ad hoc operations MUST continue to support
 `application/json` for POST. This deprecated encoding represents the same
 request members as a JSON object, with {variables} restricted to a single map.
 Servers MUST reject a variables array with this media type.
@@ -477,8 +478,8 @@ JSON object containing the inputs for the operation identified by the URL:
 
 - {variables} is an optional map, or a nonempty list of maps for a
   [variable batch](#sec-Variable-batching).
-- {extensions} is an optional map with the same meaning as in a
-  [full document request](#sec-Full-document-requests).
+- {extensions} is an optional map with the same meaning as for an
+  [ad hoc operation](#sec-Ad-hoc-operations).
 
 At a persisted-operation URL the path supplies {query} and {operationName}. The
 request body MUST omit both members; the server MUST reject either member, even
@@ -678,9 +679,9 @@ Relay.
 
 # Legacy GET requests
 
-The full document GET encoding is deprecated. Servers MAY support it at the base
-URL. Clients SHOULD use it only when it is supported and QUERY is unavailable.
-It accepts a single variables map.
+The GET encoding for ad hoc operations is deprecated. Servers MAY support it at
+the base URL. Clients SHOULD use it only when it is supported and QUERY is
+unavailable. It accepts a single variables map.
 
 For this encoding, the _GraphQL-over-HTTP request_ parameters MUST be provided
 in the query component of the request URL, encoded in the
@@ -790,8 +791,7 @@ following members:
 ### Example results
 
 A successful response to the
-[full document example](#sec-Full-document-requests.Example) carries this
-header:
+[ad hoc operation example](#sec-Ad-hoc-operations.Example) carries this header:
 
 ```headers example
 Content-Type: application/graphql-response+json
@@ -1185,9 +1185,9 @@ The following are the officially recognized GraphQL media types:
 
 | Name                                       | Description                                                                               |
 | ------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| `application/graphql-request+json`         | [Full document request](#sec-Full-document-requests)                                      |
+| `application/graphql-request+json`         | [Request for an ad hoc operation](#sec-Ad-hoc-operations)                                 |
 | `application/graphql-operation-input+json` | [Inputs for a persisted operation](#sec-Operation-inputs)                                 |
-| `application/json`                         | [Deprecated full document request encoding](#sec-Legacy-JSON-encoding)                    |
+| `application/json`                         | [Legacy request for an ad hoc operation](#sec-Legacy-JSON-encoding)                       |
 | `application/graphql-response+json`        | [Single GraphQL result](#sec-Response)                                                    |
 | `application/graphql-batch-response`       | [Newline-delimited variable batch results](#sec-application-graphql-batch-response)       |
 | `application/graphql-batch-response+json`  | [Variable batch results in one JSON object](#sec-application-graphql-batch-response-json) |
