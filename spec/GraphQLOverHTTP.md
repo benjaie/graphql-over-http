@@ -429,11 +429,13 @@ executions where it is safe to do so.
 document_.
 
 :: A _persisted document_ is a GraphQL
-[`ExecutableDocument`](https://spec.graphql.org/draft/#ExecutableDocument) that
-the server can retrieve using a document identifier supplied in the request URL.
+[`ExecutableDocument`](https://spec.graphql.org/draft/#ExecutableDocument)
+registered with the service in advance. The server uses the
+[document identifier](#sec-Document-identifiers) in the request URL to retrieve
+it.
 
 Registering documents lets a service restrict execution to an allow-list of
-operations. Clients can refer to a registered document by its identifier on each
+operations. Clients can refer to a persisted document by its identifier on each
 request, saving the bandwidth needed to send its source text. A stable URL for
 each operation can also improve caching.
 
@@ -528,9 +530,10 @@ Accept: application/graphql-response+json
 ## QUERY to a persisted operation
 
 An endpoint for a persisted query SHOULD support [QUERY](#sec-QUERY), with the
-same method selection and caching rules as for an ad hoc query. For example, a
-query registered as `GetUser` with a required `$id: ID!` variable can receive
-multiple sets of variables:
+same method selection and caching rules as for an ad hoc query. For example,
+suppose the persisted document identified by `123456` defines a query named
+`GetUser` with a required `$id: ID!` variable. The client can request execution
+with multiple sets of variables:
 
 ```example
 QUERY /graphql/operation/123456/GetUser HTTP/1.1
@@ -1222,7 +1225,7 @@ The following service capabilities describe the request forms available:
   [persisted operation endpoints](#sec-Persisted-operations).
 - `graphql.http.persistedOperations.sha256` indicates that the service supports
   the [SHA-256 identifier scheme](#sec-SHA-256-hex-document-identifiers) for
-  registered documents.
+  persisted documents.
 
 These capabilities have no string value and are represented by `true`. They
 describe the service without listing individual operations.
