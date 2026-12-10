@@ -420,13 +420,24 @@ executions where it is safe to do so.
 
 # Persisted operations
 
-:: A _persisted operation_ is an operation selected from an executable GraphQL
-document already known to the service and addressed by its own URL. Persisted
-operations can serve as an operation allow-list, improve caching, and reduce the
-bandwidth consumed by sending the full document on each request.
+:: A _persisted document_ is a GraphQL
+[`ExecutableDocument`](https://spec.graphql.org/draft/#ExecutableDocument) that
+the server can retrieve using a document identifier supplied in the request URL.
 
-To use a persisted operation, the client must possess a document identifier and
-the server must be able to retrieve the corresponding document. How they achieve
+Persisted documents can be used as an operation allow-list, to improve caching
+of GraphQL operations, or to reduce the bandwidth consumed by sending the full
+document with each request.
+
+:: A _persisted operation endpoint_ is an endpoint beneath the _base endpoint_
+that addresses a specific operation within a _persisted document_. Its URL has
+the form `<baseEndpoint>/operation/{documentId}/{operationName}`. The
+{documentId} identifies the document. The {operationName} selects the operation
+within that document, using `-` for an anonymous operation.
+
+## Registering a document
+
+To use a persisted document, the client must know its identifier and the server
+must be able to retrieve the document using that identifier. How they achieve
 this is implementation-specific. For example, documents may be registered in a
 trusted store at deployment time. A client can obtain server-assigned
 identifiers from a deployment manifest. When the service
@@ -447,19 +458,20 @@ service capabilities defined by that protocol or by deployment configuration.
 
 ## Selecting an operation
 
-To form `<baseEndpoint>/operation/{documentId}/{operationName}`, append
-`operation`, the document identifier, and the operation name to the base
-endpoint's path, using a single slash between segments. For example,
-`/graphql/operation/123456/GetUser` selects the operation named `GetUser` in
-document `123456`. The final segment MUST be the exact GraphQL operation name,
-or `-` for an anonymous operation. A single named operation still requires its
-name in the URL. For example, `/graphql/operation/654321/-` selects the
-anonymous operation in document `654321`.
+To form the endpoint URL, append `operation`, the document identifier, and the
+operation name to the base endpoint's path, using a single slash between
+segments. For example, `/graphql/operation/123456/GetUser` selects the operation
+named `GetUser` in document `123456`. The final segment MUST be the exact
+GraphQL operation name, or `-` for an anonymous operation. A single named
+operation still requires its name in the URL. For example,
+`/graphql/operation/654321/-` selects the anonymous operation in document
+`654321`.
 
-When processing an execution request, the server MUST resolve the identifier and
-select exactly the operation indicated by the URL. It MUST return
-`404 Not Found` if the identifier or selected operation does not exist,
-including when `-` identifies no anonymous operation.
+When processing an execution request, the server MUST resolve the identifier to
+a persisted document and select the operation indicated by the final path
+segment from that document. It MUST return `404 Not Found` if the identifier or
+selected operation does not exist, including when `-` identifies no anonymous
+operation.
 
 The path ending in `/operation` is reserved for future use. A server exposing no
 collection there SHOULD return `404` for a GET of that path. Knowledge of an
@@ -484,10 +496,10 @@ JSON object containing the inputs for the operation identified by the URL:
 - {extensions} is an optional map with the same meaning as for an
   [ad hoc operation](#sec-Ad-hoc-operations).
 
-At a persisted operation endpoint the path supplies {query} and {operationName}.
-The request body MUST omit both members; the server MUST reject either member,
-even if its value matches the URL or is `null`, before executing the operation.
-Status code `422` SHOULD be used.
+The server obtains {query} from the persisted document and {operationName} from
+the final path segment. The request body MUST omit both members; the server MUST
+reject either member, even if its value matches the URL or is `null`, before
+executing the operation. Status code `422` SHOULD be used.
 
 ## POST to a persisted operation
 
@@ -523,8 +535,8 @@ Accept: application/graphql-batch-response, application/graphql-response+json
 
 ## Document identifiers
 
-:: A _document identifier_ is a string-based identifier that uniquely identifies
-a GraphQL Document.
+:: A _document identifier_ is a string that uniquely identifies a persisted
+document within a service.
 
 Note: Even if the selection sets are identical, whitespace changes may change
 the locations reported in errors and thus require distinct identifiers.
