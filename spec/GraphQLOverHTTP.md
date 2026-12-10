@@ -105,8 +105,8 @@ time.
 # Endpoints
 
 A client starts with the base endpoint of a GraphQL service, such as `/graphql`.
-To execute an [ad hoc operation](#sec-Ad-hoc-operations), the client sends the
-GraphQL document to that endpoint. To execute a
+To request execution of an [ad hoc operation](#sec-Ad-hoc-operations), the
+client sends the GraphQL document to that endpoint. To request execution of a
 [persisted operation](#sec-Persisted-operations), the client sends its inputs to
 a URL that identifies an operation already known to the service.
 
@@ -137,9 +137,9 @@ requests.
 ## Base endpoint
 
 :: The _base endpoint_ is the entry point for a GraphQL service (for example,
-`/graphql`). A service MUST accept ad hoc operations at its base endpoint,
-expose persisted operations beneath it, or support both. A client can use the
-base endpoint to
+`/graphql`). A service MUST accept requests to execute ad hoc operations at its
+base endpoint, expose persisted operation endpoints beneath it, or support both.
+A client can use the base endpoint to
 [learn which methods and features the service supports](#sec-Service-discovery).
 
 It is a common convention to end the path component of the URL with `/graphql`,
@@ -169,10 +169,13 @@ identifies the document and operation, so the client only needs to supply the
 
 # Ad hoc operations
 
-An _ad hoc operation_ is an operation whose document the client supplies in the
-request, without requiring prior registration. The client sends the document and
-its inputs to the base endpoint in a UTF-8 JSON object with
-`Content-Type: application/graphql-request+json`.
+:: An _ad hoc operation_ is a GraphQL operation defined in a document the client
+supplies for execution. The service does not require the document to have been
+registered in advance.
+
+To request execution, the client sends the document to the base endpoint in the
+{query} member of the request. For `application/graphql-request+json`, the
+request body is a UTF-8 JSON object.
 
 For [POST](#sec-POST) and [QUERY](#sec-QUERY), the request MUST carry a nonempty
 body and an explicit `Content-Type`. The server MUST reject a missing or
@@ -345,10 +348,10 @@ specifying them at all.
 
 ## Legacy JSON encoding
 
-A base endpoint that accepts ad hoc operations MUST continue to support
-`application/json` for POST. This deprecated encoding represents the same
-request members as a JSON object, with {variables} restricted to a single map.
-Servers MUST reject a variables array with this media type.
+A base endpoint that accepts requests to execute ad hoc operations MUST continue
+to support `application/json` for POST. This deprecated encoding represents the
+same request members as a JSON object, with {variables} restricted to a single
+map. Servers MUST reject a variables array with this media type.
 
 ## Variable batching
 
@@ -422,19 +425,23 @@ executions where it is safe to do so.
 
 # Persisted operations
 
+:: A _persisted operation_ is a GraphQL operation defined within a _persisted
+document_.
+
 :: A _persisted document_ is a GraphQL
 [`ExecutableDocument`](https://spec.graphql.org/draft/#ExecutableDocument) that
 the server can retrieve using a document identifier supplied in the request URL.
 
-Persisted documents can be used as an operation allow-list, to improve caching
-of GraphQL operations, or to reduce the bandwidth consumed by sending the full
-document with each request.
+Registering documents lets a service restrict execution to an allow-list of
+operations. Clients can refer to a registered document by its identifier on each
+request, saving the bandwidth needed to send its source text. A stable URL for
+each operation can also improve caching.
 
 :: A _persisted operation endpoint_ is an endpoint beneath the _base endpoint_
-that addresses a specific operation within a _persisted document_. Its URL has
-the form `<baseEndpoint>/operation/{documentId}/{operationName}`. The
-{documentId} identifies the document. The {operationName} selects the operation
-within that document, using `-` for an anonymous operation.
+at which a client can request execution of one _persisted operation_. The client
+sends the request to `<baseEndpoint>/operation/{documentId}/{operationName}`.
+The {documentId} identifies the document. The {operationName} selects the
+operation within that document, using `-` for an anonymous operation.
 
 ## Registering a document
 
@@ -1209,8 +1216,8 @@ supplied for the GraphQL endpoint.
 
 The following service capabilities describe the request forms available:
 
-- `graphql.http.adhocOperations` indicates that the base endpoint accepts ad hoc
-  operations.
+- `graphql.http.adhocOperations` indicates that the base endpoint accepts
+  requests to execute ad hoc operations.
 - `graphql.http.persistedOperations` indicates support for the
   [persisted operation endpoints](#sec-Persisted-operations).
 - `graphql.http.persistedOperations.sha256` indicates that the service supports
