@@ -240,6 +240,70 @@ and respond with `422`. If QUERY is unavailable at the target, the server
 returns `405` with `Allow`. Reuse of a cached QUERY response must account for
 the request content as well as the target URL.
 
+## Legacy GET requests
+
+The GET encoding for ad hoc operations is deprecated. Servers MAY support it at
+the base endpoint. Clients SHOULD use it only when it is supported and QUERY is
+unavailable. It accepts a single variables map.
+
+For this encoding, the _GraphQL-over-HTTP request_ parameters MUST be provided
+in the query component of the request URL, encoded in the
+`application/x-www-form-urlencoded` format as specified by the
+[WHATWG URLSearchParams class](https://url.spec.whatwg.org/#interface-urlsearchparams).
+
+The {query} parameter MUST be the string representation of the source text of
+the document as specified in
+[the Language section of the GraphQL specification](https://spec.graphql.org/draft/#sec-Language).
+
+The {operationName} parameter, if present, must be a string.
+
+Each of the {variables} and {extensions} parameters, if present and not the
+empty string, MUST be encoded as a JSON string.
+
+The {operationName} parameter, if present and not the empty string, represents
+the name of the operation to be executed within the {query} as a string.
+
+Specifying the empty string for optional request parameters is equivalent to not
+specifying them at all.
+
+Note: In the final URL all of these parameters will appear in the query
+component of the request URL as URL-encoded values due to the WHATWG
+URLSearchParams encoding specified above.
+
+Note: By the above, `operationName=null` represents an operation with the name
+`"null"` (such as `query null { __typename }`). If a literal `null` is desired,
+either omit {operationName} or set it to the empty string.
+
+GET requests MUST NOT be used for executing mutation operations. If the values
+of {query} and {operationName} indicate that a mutation operation is to be
+executed, the server MUST respond with an appropriate `4xx` status code and halt
+execution; status code `405` (Method Not Allowed) is RECOMMENDED. This
+restriction is necessary to conform with the long-established semantics of safe
+methods within HTTP.
+
+Note: If status code `405` is used then the `Allow` header must be included as
+required by [IETF RFC 9110](https://httpwg.org/specs/rfc9110.html#status.405).
+
+### Example
+
+If we wanted to execute the following GraphQL query:
+
+```raw graphql example
+query($id: ID!){user(id:$id){name}}
+```
+
+With the following query variables:
+
+```raw json example
+{"id":"QVBJcy5ndXJ1"}
+```
+
+This request could be sent via an HTTP GET as follows:
+
+```url example
+https://example.com/graphql?query=query(%24id%3AID!)%7Buser(id%3A%24id)%7Bname%7D%7D&variables=%7B%22id%22%3A%22QVBJcy5ndXJ1%22%7D
+```
+
 ## Request members
 
 Note: When comparing a _GraphQL-over-HTTP request_ against the term
@@ -621,70 +685,6 @@ implementation specific.
 
 For example, a service can assign the identifier `123456` to a document when it
 is registered. Clients treat this identifier as opaque.
-
-# Legacy GET requests
-
-The GET encoding for ad hoc operations is deprecated. Servers MAY support it at
-the base endpoint. Clients SHOULD use it only when it is supported and QUERY is
-unavailable. It accepts a single variables map.
-
-For this encoding, the _GraphQL-over-HTTP request_ parameters MUST be provided
-in the query component of the request URL, encoded in the
-`application/x-www-form-urlencoded` format as specified by the
-[WHATWG URLSearchParams class](https://url.spec.whatwg.org/#interface-urlsearchparams).
-
-The {query} parameter MUST be the string representation of the source text of
-the document as specified in
-[the Language section of the GraphQL specification](https://spec.graphql.org/draft/#sec-Language).
-
-The {operationName} parameter, if present, must be a string.
-
-Each of the {variables} and {extensions} parameters, if present and not the
-empty string, MUST be encoded as a JSON string.
-
-The {operationName} parameter, if present and not the empty string, represents
-the name of the operation to be executed within the {query} as a string.
-
-Specifying the empty string for optional request parameters is equivalent to not
-specifying them at all.
-
-Note: In the final URL all of these parameters will appear in the query
-component of the request URL as URL-encoded values due to the WHATWG
-URLSearchParams encoding specified above.
-
-Note: By the above, `operationName=null` represents an operation with the name
-`"null"` (such as `query null { __typename }`). If a literal `null` is desired,
-either omit {operationName} or set it to the empty string.
-
-GET requests MUST NOT be used for executing mutation operations. If the values
-of {query} and {operationName} indicate that a mutation operation is to be
-executed, the server MUST respond with an appropriate `4xx` status code and halt
-execution; status code `405` (Method Not Allowed) is RECOMMENDED. This
-restriction is necessary to conform with the long-established semantics of safe
-methods within HTTP.
-
-Note: If status code `405` is used then the `Allow` header must be included as
-required by [IETF RFC 9110](https://httpwg.org/specs/rfc9110.html#status.405).
-
-## Example
-
-If we wanted to execute the following GraphQL query:
-
-```raw graphql example
-query($id: ID!){user(id:$id){name}}
-```
-
-With the following query variables:
-
-```raw json example
-{"id":"QVBJcy5ndXJ1"}
-```
-
-This request could be sent via an HTTP GET as follows:
-
-```url example
-https://example.com/graphql?query=query(%24id%3AID!)%7Buser(id%3A%24id)%7Bname%7D%7D&variables=%7B%22id%22%3A%22QVBJcy5ndXJ1%22%7D
-```
 
 # Response
 
