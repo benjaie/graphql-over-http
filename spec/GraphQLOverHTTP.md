@@ -549,7 +549,8 @@ the GraphQL Document (as specified in
 encoded using the UTF-8 character set.
 
 A service which supports persisted operations SHOULD support the _SHA256 hex
-document identifier_ for compatibility.
+document identifier_ so clients can derive the identifier from the document
+source.
 
 #### Example
 
@@ -618,9 +619,8 @@ sha256:517c56d2ba0779653b7698881207f749509f331bdaccbe951a82c378bc869556
 colon symbols (`:`). The meaning of a custom document identifier is
 implementation specific.
 
-Note: A 32 character hexadecimal lower-case _custom document identifier_ is
-likely to be an MD5 hash of the GraphQL document, as traditionally used by
-Relay.
+For example, a service can assign the identifier `123456` to a document when it
+is registered. Clients treat this identifier as opaque.
 
 # Legacy GET requests
 
