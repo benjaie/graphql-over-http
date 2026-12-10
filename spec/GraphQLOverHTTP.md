@@ -251,25 +251,27 @@ supplied for the GraphQL endpoint.
 ```json example
 {
   "graphql.fragmentArguments": true,
+  "graphql.http.fullDocumentRequests": true,
+  "graphql.http.persistedOperations": true,
+  "graphql.http.persistedOperations.sha256": true,
   "graphql.http.query.variableBatching": "10",
   "graphql.http.mutation.variableBatching": "5"
 }
 ```
 
-This specification defines two capabilities:
+The following service capabilities describe the request forms available:
 
-- `graphql.http.query.variableBatching` gives the advertised maximum number of
-  variables maps in a batch for a query operation.
-- `graphql.http.mutation.variableBatching` gives the corresponding maximum for a
-  mutation operation.
+- `graphql.http.fullDocumentRequests` indicates that the base endpoint accepts
+  full documents.
+- `graphql.http.persistedOperations` indicates support for the
+  [persisted operation endpoints](#sec-Persisted-operations).
+- `graphql.http.persistedOperations.sha256` indicates that the service supports
+  the [SHA-256 identifier scheme](#sec-SHA-256-hex-document-identifiers) for
+  registered documents.
 
-Each value MUST be a string of ASCII decimal digits beginning with a digit from
-1 to 9. Clients MUST ignore an invalid value for that capability. Clients SHOULD
-stay within the advertised limit. A server MAY accept larger batches and MAY
-reject a batch within its advertised limit, for example because of its cost or
-size. An absent capability makes no claim of support. Clients MUST establish
-support for variable batching through service capabilities or out-of-band
-configuration before using it.
+These capabilities have no string value and are represented by `true`. They
+describe the service without listing individual operations.
+[Variable batching](#sec-Variable-batching) defines the batching capabilities.
 
 # Full document requests
 
@@ -292,6 +294,24 @@ its inputs. In a full document request the parameters are:
 - {extensions} - (_Optional_, map): This entry is reserved for implementers to
   extend the protocol however they see fit, as specified in
   [the Response section of the GraphQL specification](https://spec.graphql.org/draft/#sec-Response-Format).
+
+## Example
+
+A client requests a user's name by sending the document and one variables map to
+the base endpoint. The document has one operation, so the client can omit
+{operationName}.
+
+```example
+QUERY /graphql HTTP/1.1
+Host: example.org
+Content-Type: application/graphql-request+json
+Accept: application/graphql-response+json
+Content-Length: 96
+
+{"query":"query GetUser($id: ID!) { user(id: $id) { name } }","variables":{"id":"QVBJcy5ndXJ1"}}
+```
+
+## Request members
 
 Note: When comparing a _GraphQL-over-HTTP request_ against the term
 ["request"](https://spec.graphql.org/draft/#request) in the GraphQL
@@ -330,45 +350,6 @@ they do not understand.
 Specifying `null` for optional request parameters is equivalent to not
 specifying them at all.
 
-## Example
-
-If we wanted to execute the following GraphQL query:
-
-```raw graphql example
-query ($id: ID!) {
-  user(id: $id) {
-    name
-  }
-}
-```
-
-With the following query variables:
-
-```json example
-{
-  "id": "QVBJcy5ndXJ1"
-}
-```
-
-This request could be sent via HTTP QUERY to the base URL using the JSON
-encoding with the headers:
-
-```headers example
-Content-Type: application/graphql-request+json
-Accept: application/graphql-response+json
-```
-
-And the body:
-
-```json example
-{
-  "query": "query ($id: ID!) {\n  user(id: $id) {\n    name\n  }\n}",
-  "variables": {
-    "id": "QVBJcy5ndXJ1"
-  }
-}
-```
-
 ## Legacy JSON encoding
 
 A base endpoint that accepts full documents MUST continue to support
@@ -382,6 +363,21 @@ Servers MUST reject a variables array with this media type.
 operation using either `application/graphql-request+json` or
 `application/graphql-operation-input+json`. A single-element array is a batch.
 An omitted {variables} member or a single map requests one ordinary result.
+
+Two service capabilities describe variable batching:
+
+- `graphql.http.query.variableBatching` gives the advertised maximum number of
+  variables maps in a batch for a query operation.
+- `graphql.http.mutation.variableBatching` gives the corresponding maximum for a
+  mutation operation.
+
+Each value MUST be a string of ASCII decimal digits beginning with a digit from
+1 to 9. Clients MUST ignore an invalid value for that capability. Clients SHOULD
+stay within the advertised limit. A server MAY accept larger batches and MAY
+reject a batch within its advertised limit, for example because of its cost or
+size. An absent capability makes no claim of support. Clients MUST establish
+support for variable batching through service capabilities or out-of-band
+configuration before using it.
 
 For example, a client may need the stock of products from several vendors:
 
@@ -409,14 +405,13 @@ in the request object.
 
 For a variable batch, before starting any execution the server MUST check the
 entire request shape (including that every array element is a map), resolve the
-document, parse and validate it, select the operation, and check method, batch
-support, and response negotiation. A failure at any of these stages rejects the
-whole request. Previously established parsing and validation results may be
-reused when valid for the document and schema. A server that does not support
-batching for the selected operation MUST reject a variables array before
-execution. If the server rejects the batch because of its entry count or an
-unsupported combination of inputs, it SHOULD use `422`; if the request body is
-too large it SHOULD use `413`.
+document, apply the same [document validation rules](#sec-Validation) as for a
+single execution, select the operation, and check method, batch support, and
+response negotiation. A failure at any of these stages rejects the whole
+request. A server that does not support batching for the selected operation MUST
+reject a variables array before execution. If the server rejects the batch
+because of its entry count or an unsupported combination of inputs, it SHOULD
+use `422`; if the request body is too large it SHOULD use `413`.
 
 For an accepted batch the server MUST execute the selected operation
 independently for each map, including coercing that entry's variables. A
@@ -439,7 +434,21 @@ bandwidth consumed by sending the full document on each request.
 To use a persisted operation, the client must possess a document identifier and
 the server must be able to retrieve the corresponding document. How they achieve
 this is implementation-specific. For example, documents may be registered in a
-trusted store at client build time.
+trusted store at deployment time. A client can obtain server-assigned
+identifiers from a deployment manifest. When the service advertises the SHA-256
+scheme, tooling can instead hash the document source and construct the URL for
+each operation directly. For the compact anonymous query in the
+[identifier examples](#sec-SHA-256-hex-document-identifiers), the resulting path
+is:
+
+```example
+/graphql/operation/sha256:71f7dc5758652baac68e4a10c50be732b741c892ade2883a99358f52b555286b/-
+```
+
+Constructing the URL does not register the document. To automate registration,
+deployment tooling also needs to know which registration protocol the service
+uses and how to access it. That information can be supplied by additional
+service capabilities defined by that protocol or by deployment configuration.
 
 ## Selecting an operation
 
@@ -914,6 +923,15 @@ Validation of a well-formed _GraphQL-over-HTTP request_ SHOULD apply all the
 [validation rules](https://spec.graphql.org/draft/#sec-Validation) specified by
 the GraphQL specification.
 
+Document validation is independent of the supplied variable values and the
+number of variables maps. In accordance with
+[GraphQL request validation](https://spec.graphql.org/September2025/#sec-Validating-Requests),
+a server MAY skip request-time validation when the unchanged document is known
+to have been validated previously. For example, a service may validate a
+document at registration and use that result for both single and batched
+executions of its persisted operations. The server still coerces the variables
+for each execution.
+
 The server MAY, at its discretion, apply additional validation rules.
 
 Note: Examples of additional validation rules the server may apply include depth
@@ -924,11 +942,6 @@ limit, complexity limit, etc.
 Execution of a _GraphQL-over-HTTP request_ follows
 [GraphQL's ExecuteRequest()](<https://spec.graphql.org/draft/#ExecuteRequest()>)
 algorithm.
-
-Note: Outside a variable batch, a _GraphQL-over-HTTP request_ that does not pass
-validation should not be executed; however in certain circumstances, for example
-persisted operations that were previously known to be valid, the server may
-attempt execution regardless of validation errors.
 
 ## Status Codes
 
