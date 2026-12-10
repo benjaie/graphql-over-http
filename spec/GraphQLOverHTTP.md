@@ -188,17 +188,17 @@ its inputs. For an ad hoc operation the request parameters are:
 - {operationName} - (string): The name of the operation to execute. Required
   when the document contains multiple operations, otherwise optional.
 - {variables} - (_Optional_, map or list of maps): Values for the variables
-  defined by the operation. A variable batch supplies a nonempty list of maps,
-  as specified in [Variable batching](#sec-Variable-batching).
+  defined by the operation. For [variable batching](#sec-Variable-batching),
+  supply a nonempty list with one map per execution.
 - {extensions} - (_Optional_, map): This entry is reserved for implementers to
   extend the protocol however they see fit, as specified in
   [the Response section of the GraphQL specification](https://spec.graphql.org/draft/#sec-Response-Format).
 
 The client uses the `Accept` header to tell the server which response formats it
 can read. For a single execution the server returns a
-[GraphQL result](#sec-Response). When the client supplies a list of variable
-maps for the same operation in a [variable batch](#sec-Variable-batching), the
-server returns one [result per set](#sec-Batch-responses).
+[GraphQL result](#sec-Response). With
+[variable batching](#sec-Variable-batching), the server returns one
+[result per variables map](#sec-Batch-responses).
 
 ## Example
 
@@ -352,8 +352,10 @@ Servers MUST reject a variables array with this media type.
 
 ## Variable batching
 
-:: A _variable batch_ supplies a nonempty array of variables maps to one
-operation using either `application/graphql-request+json` or
+:: A request uses _variable batching_ when its {variables} member is a nonempty
+array of maps. Each map supplies the variable values for one execution of the
+same operation. Clients can use variable batching with either
+`application/graphql-request+json` or
 `application/graphql-operation-input+json`. A single-element array is a batch.
 An omitted {variables} member or a single map requests one ordinary result.
 
@@ -397,15 +399,15 @@ request, the client could include
 `"variables": [{"vendorId":"A","productId":"1"},{"vendorId":"B","productId":"2"}]`
 in the request object.
 
-For a variable batch, before starting any execution the server MUST check the
-entire request shape (including that every array element is a map), resolve the
-document, apply the same [document validation rules](#sec-Validation) as for a
-single execution, select the operation, and check method, batch support, and
-response negotiation. A failure at any of these stages rejects the whole
-request. A server that does not support batching for the selected operation MUST
-reject a variables array before execution. If the server rejects the batch
-because of its entry count or an unsupported combination of inputs, it SHOULD
-use `422`; if the request body is too large it SHOULD use `413`.
+Before executing any entry in a batch, the server MUST check the entire request
+shape (including that every array element is a map), resolve the document, apply
+the same [document validation rules](#sec-Validation) as for a single execution,
+select the operation, and check method, batch support, and response negotiation.
+A failure at any of these stages rejects the whole request. A server that does
+not support batching for the selected operation MUST reject a variables array
+before execution. If the server rejects the batch because of its entry count or
+an unsupported combination of inputs, it SHOULD use `422`; if the request body
+is too large it SHOULD use `413`.
 
 For an accepted batch the server MUST execute the selected operation
 independently for each map, including coercing that entry's variables. A
@@ -491,8 +493,8 @@ Even when the operation needs no inputs, the client sends `{}` as the body.
 The body of an `application/graphql-operation-input+json` request is a UTF-8
 JSON object containing the inputs for the operation identified by the URL:
 
-- {variables} is an optional map, or a nonempty list of maps for a
-  [variable batch](#sec-Variable-batching).
+- {variables} is an optional map, or a nonempty list of maps for
+  [variable batching](#sec-Variable-batching).
 - {extensions} is an optional map with the same meaning as for an
   [ad hoc operation](#sec-Ad-hoc-operations).
 
@@ -816,8 +818,8 @@ valid GraphQL response under a media type of its choosing). To ensure your
 client gets something useful, it needs to indicate the media types it supports.
 
 For a single execution the client MUST include
-`application/graphql-response+json` in `Accept`. For a variable batch it MUST
-accept at least one batch response media type and SHOULD also accept
+`application/graphql-response+json` in `Accept`. When using variable batching,
+it MUST accept at least one batch response media type and SHOULD also accept
 `application/graphql-response+json` for a request-wide error.
 
 :: A _legacy client_ is a client that does not support responses using the
@@ -832,8 +834,9 @@ to `application/graphql-response+json, application/json;q=0.9`.
 `application/graphql-response+json` media type, and thus does not conform to
 this specification.
 
-For a variable batch, apply [Batch responses](#sec-Batch-responses) instead of
-the single-result negotiation rules below.
+For requests using variable batching, apply
+[Batch responses](#sec-Batch-responses) instead of the single-result negotiation
+rules below.
 
 If an `Accept` header is provided, the server MUST respect the given `Accept`
 header and attempt to encode the response in the highest priority media type
@@ -903,7 +906,7 @@ algorithm.
 ## Status Codes
 
 The status rules below apply to a single result, and to each {statusCode} in an
-accepted variable batch. The HTTP status for the accepted batch is `207`.
+accepted batch. The HTTP status for the accepted batch is `207`.
 
 Clients should process a response using the `application/graphql-response+json`
 media type as a well-formed _GraphQL-over-HTTP response_ independent of the HTTP
@@ -1229,14 +1232,14 @@ Note: Allowing other media types, particularly on requests, can be insecure.
 
 The following are the officially recognized GraphQL media types:
 
-| Name                                       | Description                                                                            |
-| ------------------------------------------ | -------------------------------------------------------------------------------------- |
-| `application/graphql-request+json`         | [Request for an ad hoc operation](#sec-Ad-hoc-operations)                              |
-| `application/graphql-operation-input+json` | [Inputs for a persisted operation](#sec-Operation-inputs)                              |
-| `application/json`                         | [Legacy request for an ad hoc operation](#sec-Legacy-JSON-encoding)                    |
-| `application/graphql-response+json`        | [Single GraphQL result](#sec-Response)                                                 |
-| `application/graphql-batch-response`       | [Newline-delimited variable batch results](#sec-application-graphql-batch-response)    |
-| `application/graphql-batch-response+json`  | [Variable batch results in a JSON array](#sec-application-graphql-batch-response-json) |
+| Name                                       | Description                                                                   |
+| ------------------------------------------ | ----------------------------------------------------------------------------- |
+| `application/graphql-request+json`         | [Request for an ad hoc operation](#sec-Ad-hoc-operations)                     |
+| `application/graphql-operation-input+json` | [Inputs for a persisted operation](#sec-Operation-inputs)                     |
+| `application/json`                         | [Legacy request for an ad hoc operation](#sec-Legacy-JSON-encoding)           |
+| `application/graphql-response+json`        | [Single GraphQL result](#sec-Response)                                        |
+| `application/graphql-batch-response`       | [Newline-delimited batch results](#sec-application-graphql-batch-response)    |
+| `application/graphql-batch-response+json`  | [Batch results in a JSON array](#sec-application-graphql-batch-response-json) |
 
 If the media type in a `Content-Type` or `Accept` header does not include
 encoding information and matches one of the officially recognized GraphQL media
@@ -1316,7 +1319,7 @@ capabilities document also needs its own CORS policy for browser access.
 Configure access and caching of capability documents according to their intended
 audience.
 
-Account for every execution in a variable batch when enforcing cost, rate, and
+Account for every execution in a batch when enforcing cost, rate, and
 concurrency limits. A single HTTP request may execute many mutations.
 
 ### GraphQL
