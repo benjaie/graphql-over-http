@@ -1055,13 +1055,13 @@ partial response; it still indicates successful execution.
 
 Servers supporting variable batching MUST offer two response formats:
 `application/graphql-batch-response` delivers one JSON result per line, and
-`application/graphql-batch-response+json` collects the indexed results in a
-single JSON object. The server MUST choose an acceptable batch representation
-according to the client's `Accept` preferences before execution. If neither type
-is acceptable, the server MUST reject the batch with `406`. When rejecting a
-batch as a whole, a server producing a GraphQL request error result MUST encode
-it as `application/graphql-response+json`, even if the client accepted only
-batch media types. Clients must inspect the actual response media type.
+`application/graphql-batch-response+json` encodes the indexed results as a JSON
+array. The server MUST choose an acceptable batch representation according to
+the client's `Accept` preferences before execution. If neither type is
+acceptable, the server MUST reject the batch with `406`. When rejecting a batch
+as a whole, a server producing a GraphQL request error result MUST encode it as
+`application/graphql-response+json`, even if the client accepted only batch
+media types. Clients must inspect the actual response media type.
 
 For an accepted batch the HTTP status MUST be
 [`207 Multi-Status`](https://www.rfc-editor.org/rfc/rfc4918.html#section-11.1),
@@ -1099,25 +1099,31 @@ second result might arrive first:
 
 ## application/graphql-batch-response+json
 
-Encode a single UTF-8 JSON object with a {results} array of the same indexed
-result objects. Servers MAY write entries as they become available. Clients may
-also parse the complete body as one JSON value:
+Encode the indexed result objects as a top-level UTF-8 JSON array. Servers MAY
+write entries as they become available. Clients may also parse the complete body
+as one JSON value:
 
 ```json example
-{
-  "results": [
-    {
-      "variablesIndex": 1,
-      "statusCode": 200,
-      "data": { "user": { "name": "B" } }
-    },
-    {
-      "variablesIndex": 0,
-      "statusCode": 422,
-      "errors": [{ "message": "Variable $id is required." }]
+[
+  {
+    "variablesIndex": 1,
+    "statusCode": 200,
+    "data": {
+      "user": {
+        "name": "B"
+      }
     }
-  ]
-}
+  },
+  {
+    "variablesIndex": 0,
+    "statusCode": 422,
+    "errors": [
+      {
+        "message": "Variable $id is required."
+      }
+    ]
+  }
+]
 ```
 
 # Service discovery
@@ -1211,14 +1217,14 @@ Note: Allowing other media types, particularly on requests, can be insecure.
 
 The following are the officially recognized GraphQL media types:
 
-| Name                                       | Description                                                                               |
-| ------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| `application/graphql-request+json`         | [Request for an ad hoc operation](#sec-Ad-hoc-operations)                                 |
-| `application/graphql-operation-input+json` | [Inputs for a persisted operation](#sec-Operation-inputs)                                 |
-| `application/json`                         | [Legacy request for an ad hoc operation](#sec-Legacy-JSON-encoding)                       |
-| `application/graphql-response+json`        | [Single GraphQL result](#sec-Response)                                                    |
-| `application/graphql-batch-response`       | [Newline-delimited variable batch results](#sec-application-graphql-batch-response)       |
-| `application/graphql-batch-response+json`  | [Variable batch results in one JSON object](#sec-application-graphql-batch-response-json) |
+| Name                                       | Description                                                                            |
+| ------------------------------------------ | -------------------------------------------------------------------------------------- |
+| `application/graphql-request+json`         | [Request for an ad hoc operation](#sec-Ad-hoc-operations)                              |
+| `application/graphql-operation-input+json` | [Inputs for a persisted operation](#sec-Operation-inputs)                              |
+| `application/json`                         | [Legacy request for an ad hoc operation](#sec-Legacy-JSON-encoding)                    |
+| `application/graphql-response+json`        | [Single GraphQL result](#sec-Response)                                                 |
+| `application/graphql-batch-response`       | [Newline-delimited variable batch results](#sec-application-graphql-batch-response)    |
+| `application/graphql-batch-response+json`  | [Variable batch results in a JSON array](#sec-application-graphql-batch-response-json) |
 
 If the media type in a `Content-Type` or `Accept` header does not include
 encoding information and matches one of the officially recognized GraphQL media
