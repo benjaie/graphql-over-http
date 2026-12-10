@@ -138,12 +138,9 @@ requests.
 
 :: The _base endpoint_ is the entry point for a GraphQL service (for example,
 `/graphql`). A service MUST accept ad hoc operations at its base endpoint,
-expose persisted operations beneath it, or support both. A service offering only
-persisted operations MUST still answer [OPTIONS](#sec-OPTIONS) at its base
-endpoint. A client sends OPTIONS to learn which HTTP methods that endpoint
-supports. A POST request there MUST return `405 Method Not Allowed` with an
-`Allow` header listing the supported methods. A service offering only ad hoc
-operations returns `404 Not Found` for persisted operation URLs.
+expose persisted operations beneath it, or support both. A client can send
+[OPTIONS](#sec-OPTIONS) to the base endpoint to learn which HTTP methods it
+supports.
 
 It is a common convention to end the path component of the URL with `/graphql`,
 for example:
@@ -176,10 +173,6 @@ document `123456`. At these endpoints, POST and, where supported, QUERY MUST
 accept only
 [`application/graphql-operation-input+json`](#sec-Persisted-operations). The
 operation URL supplies the document and operation name.
-
-The path ending in `/operation` is reserved for future use. A server exposing no
-collection there SHOULD return `404` for a GET of that path. Knowledge of an
-operation URL does not confer permission to execute it.
 
 ## Executing an operation
 
@@ -290,6 +283,10 @@ request, without requiring prior registration. Use
 `application/graphql-request+json` to submit it to the base endpoint via QUERY
 or POST. The request body is a UTF-8 JSON object. The dedicated media type lets
 a server identify a GraphQL request before parsing the body.
+
+If the service does not support ad hoc operations, a POST to the base endpoint
+MUST return `405 Method Not Allowed` with an `Allow` header listing the methods
+supported there.
 
 :: A _GraphQL-over-HTTP request_ identifies one GraphQL operation and supplies
 its inputs. For an ad hoc operation the request parameters are:
@@ -473,9 +470,13 @@ operation still requires its name in the URL. For example,
 `654321`.
 
 When processing an execution request, the server MUST resolve the identifier and
-select exactly the operation indicated by the URL. It MUST return `404` if the
-identifier or selected operation does not exist, including when `-` identifies
-no anonymous operation.
+select exactly the operation indicated by the URL. It MUST return
+`404 Not Found` if the identifier or selected operation does not exist,
+including when `-` identifies no anonymous operation.
+
+The path ending in `/operation` is reserved for future use. A server exposing no
+collection there SHOULD return `404` for a GET of that path. Knowledge of an
+operation URL does not confer permission to execute it.
 
 Note: Including the identifier and operation name in the path lets HTTP tooling
 apply rate limits, collect metrics, and log access to individual operations
