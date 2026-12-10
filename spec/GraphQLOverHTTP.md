@@ -167,6 +167,19 @@ base endpoint is `https://example.com/product/graphql`, the operation named
 identifies the document and operation, so the client only needs to supply the
 [operation inputs](#sec-Operation-inputs).
 
+## Service capabilities endpoint
+
+A service MAY publish a [service capabilities](#sec-Service-capabilities)
+document at `<baseEndpoint>/capabilities`. For example, a client can send
+`GET /graphql/capabilities` to learn which features the service at `/graphql`
+supports.
+
+## Extension endpoints
+
+A service MAY define its own endpoints beneath `<baseEndpoint>/extensions/`, for
+example `/graphql/extensions/metrics`. All other paths beneath the base endpoint
+are reserved for this specification.
+
 # Ad hoc operations
 
 :: An _ad hoc operation_ is a GraphQL operation defined in a document the client
@@ -1158,8 +1171,8 @@ partial response; it still indicates successful execution.
 # Service discovery
 
 A client can ask an endpoint which HTTP methods and request formats it accepts.
-At the base endpoint, the client may also find a link to a document describing
-features of the service as a whole.
+At the base endpoint, the response also indicates whether the service publishes
+a document describing the features it supports.
 
 ## OPTIONS
 
@@ -1183,21 +1196,23 @@ time, for any information they need but cannot obtain from the service.
 ## Service capabilities
 
 A service capability describes a feature that clients can use, such as support
-for persisted operations. A service MAY publish its capabilities in a JSON
-document that clients can retrieve with HTTP GET
-(`Content-Type: application/json`). If it does, a successful OPTIONS response at
-the base endpoint MUST include a `Link` header identifying the document using
-the relation `https://http-spec.graphql.org/rel/capabilities`. The link target
-is a URI reference as specified in
-[RFC 8288](https://www.rfc-editor.org/rfc/rfc8288.html#section-3.1) and may be
-on a different origin. For example:
+for persisted operations. If the service publishes its capabilities, it MUST
+serve the document at the
+[service capabilities endpoint](#sec-Service-capabilities-endpoint) in response
+to GET with `Content-Type: application/json`. A successful OPTIONS response at
+the base endpoint MUST then include a `Link` header targeting that endpoint with
+the relation `https://http-spec.graphql.org/rel/capabilities`. For example, an
+OPTIONS response at `/graphql` could include these headers:
 
 ```headers example
 Allow: OPTIONS, POST, QUERY
 Accept-Post: application/graphql-request+json, application/json
 Accept-Query: application/graphql-request+json
-Link: <https://cdn.example.org/capabilities.json>; rel="https://http-spec.graphql.org/rel/capabilities"
+Link: </graphql/capabilities>; rel="https://http-spec.graphql.org/rel/capabilities"
 ```
+
+Clients retrieving the document MUST stay on the origin of the base endpoint,
+including when following redirects.
 
 The document MUST encode the service-wide set of capabilities, including those
 contributed by the GraphQL engine, HTTP implementation, and developer
@@ -1206,9 +1221,7 @@ configuration, according to the
 Each unique, case-sensitive capability name is a JSON object member name. A
 capability declared without a value maps to the JSON boolean `true`. A
 capability with a string value maps to that exact JSON string, including the
-empty string. Clients MUST ignore capabilities they do not understand. A client
-retrieving the document from another origin MUST NOT forward credentials
-supplied for the GraphQL endpoint.
+empty string. Clients MUST ignore capabilities they do not understand.
 
 ```json example
 {
@@ -1328,10 +1341,8 @@ security, request tracing, intrusion detection, and so on.
 An OPTIONS response describes the target's methods; browser access still depends
 on the service's CORS policy. For authorized cross-origin browser discovery,
 expose the discovery headers (`Allow`, `Accept-Post`, `Accept-Query`, and
-`Link`) via `Access-Control-Expose-Headers` as appropriate. A cross-origin
-capabilities document also needs its own CORS policy for browser access.
-Configure access and caching of capability documents according to their intended
-audience.
+`Link`) via `Access-Control-Expose-Headers` as appropriate. Configure access and
+caching of capability documents according to their intended audience.
 
 Account for every execution in a batch when enforcing cost, rate, and
 concurrency limits. A single HTTP request may execute many mutations.
