@@ -196,7 +196,7 @@ its inputs. For an ad hoc operation the request parameters are:
 
 The client uses the `Accept` header to tell the server which response formats it
 can read. For a single execution the server returns a
-[GraphQL result](#sec-Response). With
+[GraphQL result](#sec-Single-result-responses). With
 [variable batching](#sec-Variable-batching), the server returns one
 [result per variables map](#sec-Batch-responses).
 
@@ -722,15 +722,15 @@ Note: Detailing the requirements of HTTP, such as
 is beyond the scope of this specification. Please refer to IETF RFC 9110 for
 such requirements.
 
-## Body
+A server MUST indicate the media type of the response with a `Content-Type`
+header, and SHOULD indicate the encoding (e.g.
+`application/graphql-response+json; charset=utf-8`).
+
+## Single-result responses
 
 For a single execution, the body of the server's response MUST follow the
 requirements for either a _GraphQL execution result_ or a _GraphQL request error
 result_, encoded directly in the chosen media type.
-
-A server MUST indicate the media type of the response with a `Content-Type`
-header, and SHOULD indicate the encoding (e.g.
-`application/graphql-response+json; charset=utf-8`).
 
 A server MUST support responses using the `application/graphql-response+json`
 media type. It encodes a GraphQL result as a UTF-8 JSON object with the
@@ -804,6 +804,81 @@ The response would not contain any {data}:
     }
   ]
 }
+```
+
+## Batch responses
+
+Servers supporting variable batching MUST offer two response formats:
+`application/graphql-batch-response` delivers one JSON result per line, and
+`application/graphql-batch-response+json` encodes the indexed results as a JSON
+array. The server MUST choose an acceptable batch representation according to
+the client's `Accept` preferences before execution. If neither type is
+acceptable, the server MUST reject the batch with `406`. When rejecting a batch
+as a whole, a server producing a GraphQL request error result MUST encode it as
+`application/graphql-response+json`, even if the client accepted only batch
+media types. Clients must inspect the actual response media type.
+
+For an accepted batch the HTTP status MUST be
+[`207 Multi-Status`](https://www.rfc-editor.org/rfc/rfc4918.html#section-11.1),
+including when all entries succeed or all fail. Both batch representations
+encode exactly one result object per variables map, in any order. Each object
+contains the members of its GraphQL result and the following required integers:
+
+- {variablesIndex} is the zero-based index of the map in the request's
+  {variables} array.
+- {statusCode} is the HTTP status code for this result under the
+  [single-result status rules](#sec-Status-Codes), as if that entry had been
+  requested alone with `application/graphql-response+json`.
+
+The member {requestIndex} is reserved for future use and MUST be omitted. When
+decoding either batch representation, clients MUST ignore unrecognized members.
+They MUST treat a duplicate, out-of-range, or missing index as an invalid or
+incomplete response. Absence of a result after an interrupted response does not
+establish that its mutation was never executed.
+
+### application/graphql-batch-response
+
+Encode each result as a single UTF-8 JSON object on its own line, as in
+[JSON Lines](https://jsonlines.org/). End each record with LF; clients MUST also
+accept CRLF. A server MAY flush spaces, tabs, or carriage returns before the
+next object to keep the connection active. Every terminated line MUST contain a
+result; a whitespace-only line is invalid. HTTP chunk boundaries have no
+significance. For the batch in
+[QUERY to a persisted operation](#sec-QUERY-to-a-persisted-operation), the
+second result might arrive first:
+
+```example
+{"variablesIndex":1,"statusCode":200,"data":{"user":{"name":"B"}}}
+{"variablesIndex":0,"statusCode":422,"errors":[{"message":"Variable $id is required."}]}
+```
+
+### application/graphql-batch-response+json
+
+Encode the indexed result objects as a top-level UTF-8 JSON array. Servers MAY
+write entries as they become available. Clients may also parse the complete body
+as one JSON value:
+
+```json example
+[
+  {
+    "variablesIndex": 1,
+    "statusCode": 200,
+    "data": {
+      "user": {
+        "name": "B"
+      }
+    }
+  },
+  {
+    "variablesIndex": 0,
+    "statusCode": 422,
+    "errors": [
+      {
+        "message": "Variable $id is required."
+      }
+    ]
+  }
+]
 ```
 
 ## Content negotiation
@@ -1066,81 +1141,6 @@ Note: The GraphQL specification
 and refers to the situation wherein a _GraphQL execution error_ occurs as a
 partial response; it still indicates successful execution.
 
-# Batch responses
-
-Servers supporting variable batching MUST offer two response formats:
-`application/graphql-batch-response` delivers one JSON result per line, and
-`application/graphql-batch-response+json` encodes the indexed results as a JSON
-array. The server MUST choose an acceptable batch representation according to
-the client's `Accept` preferences before execution. If neither type is
-acceptable, the server MUST reject the batch with `406`. When rejecting a batch
-as a whole, a server producing a GraphQL request error result MUST encode it as
-`application/graphql-response+json`, even if the client accepted only batch
-media types. Clients must inspect the actual response media type.
-
-For an accepted batch the HTTP status MUST be
-[`207 Multi-Status`](https://www.rfc-editor.org/rfc/rfc4918.html#section-11.1),
-including when all entries succeed or all fail. Both batch representations
-encode exactly one result object per variables map, in any order. Each object
-contains the members of its GraphQL result and the following required integers:
-
-- {variablesIndex} is the zero-based index of the map in the request's
-  {variables} array.
-- {statusCode} is the HTTP status code for this result under the
-  [single-result status rules](#sec-Status-Codes), as if that entry had been
-  requested alone with `application/graphql-response+json`.
-
-The member {requestIndex} is reserved for future use and MUST be omitted. When
-decoding either batch representation, clients MUST ignore unrecognized members.
-They MUST treat a duplicate, out-of-range, or missing index as an invalid or
-incomplete response. Absence of a result after an interrupted response does not
-establish that its mutation was never executed.
-
-## application/graphql-batch-response
-
-Encode each result as a single UTF-8 JSON object on its own line, as in
-[JSON Lines](https://jsonlines.org/). End each record with LF; clients MUST also
-accept CRLF. A server MAY flush spaces, tabs, or carriage returns before the
-next object to keep the connection active. Every terminated line MUST contain a
-result; a whitespace-only line is invalid. HTTP chunk boundaries have no
-significance. For the batch in
-[QUERY to a persisted operation](#sec-QUERY-to-a-persisted-operation), the
-second result might arrive first:
-
-```example
-{"variablesIndex":1,"statusCode":200,"data":{"user":{"name":"B"}}}
-{"variablesIndex":0,"statusCode":422,"errors":[{"message":"Variable $id is required."}]}
-```
-
-## application/graphql-batch-response+json
-
-Encode the indexed result objects as a top-level UTF-8 JSON array. Servers MAY
-write entries as they become available. Clients may also parse the complete body
-as one JSON value:
-
-```json example
-[
-  {
-    "variablesIndex": 1,
-    "statusCode": 200,
-    "data": {
-      "user": {
-        "name": "B"
-      }
-    }
-  },
-  {
-    "variablesIndex": 0,
-    "statusCode": 422,
-    "errors": [
-      {
-        "message": "Variable $id is required."
-      }
-    ]
-  }
-]
-```
-
 # Service discovery
 
 A client can ask an endpoint which HTTP methods and request formats it accepts.
@@ -1237,7 +1237,7 @@ The following are the officially recognized GraphQL media types:
 | `application/graphql-request+json`         | [Request for an ad hoc operation](#sec-Ad-hoc-operations)                     |
 | `application/graphql-operation-input+json` | [Inputs for a persisted operation](#sec-Operation-inputs)                     |
 | `application/json`                         | [Legacy request for an ad hoc operation](#sec-Legacy-JSON-encoding)           |
-| `application/graphql-response+json`        | [Single GraphQL result](#sec-Response)                                        |
+| `application/graphql-response+json`        | [Single GraphQL result](#sec-Single-result-responses)                         |
 | `application/graphql-batch-response`       | [Newline-delimited batch results](#sec-application-graphql-batch-response)    |
 | `application/graphql-batch-response+json`  | [Batch results in a JSON array](#sec-application-graphql-batch-response-json) |
 
