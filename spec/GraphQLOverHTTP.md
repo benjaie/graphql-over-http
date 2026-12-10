@@ -174,15 +174,10 @@ request, without requiring prior registration. The client sends the document and
 its inputs to the base endpoint in a UTF-8 JSON object with
 `Content-Type: application/graphql-request+json`.
 
-A service supporting ad hoc operations MUST accept this request via POST for
-queries and mutations. It SHOULD also support the HTTP
-[QUERY method](https://httpwg.org/specs/rfc10008.html) for query operations.
-When QUERY is supported, it MUST accept the same request format and clients
-SHOULD use it for queries. A base endpoint MAY accept additional POST encodings.
-
-If the service does not support ad hoc operations, a POST to the base endpoint
-MUST return `405 Method Not Allowed` with an `Allow` header listing the methods
-supported there.
+For [POST](#sec-POST) and [QUERY](#sec-QUERY), the request MUST carry a nonempty
+body and an explicit `Content-Type`. The server MUST reject a missing or
+unsupported media type before execution and SHOULD use
+`415 Unsupported Media Type`.
 
 :: A _GraphQL-over-HTTP request_ identifies one GraphQL operation and supplies
 its inputs. For an ad hoc operation the request parameters are:
@@ -198,6 +193,12 @@ its inputs. For an ad hoc operation the request parameters are:
 - {extensions} - (_Optional_, map): This entry is reserved for implementers to
   extend the protocol however they see fit, as specified in
   [the Response section of the GraphQL specification](https://spec.graphql.org/draft/#sec-Response-Format).
+
+The client uses the `Accept` header to tell the server which response formats it
+can read. For a single execution the server returns a
+[GraphQL result](#sec-Response). When the client supplies a list of variable
+maps for the same operation in a [variable batch](#sec-Variable-batching), the
+server returns one [result per set](#sec-Batch-responses).
 
 ## Example
 
@@ -215,25 +216,29 @@ Content-Length: 96
 {"query":"query GetUser($id: ID!) { user(id: $id) { name } }","variables":{"id":"QVBJcy5ndXJ1"}}
 ```
 
-## POST and QUERY
+## POST
 
-POST and QUERY use the same request parameters and response negotiation. Both
-MUST carry a nonempty body and an explicit `Content-Type`. The server MUST
-reject a missing or unsupported media type before execution and SHOULD use
-`415 Unsupported Media Type`.
+A service supporting ad hoc operations MUST accept POST requests containing a
+query or mutation with `Content-Type: application/graphql-request+json`. The
+base endpoint also supports the
+[legacy JSON encoding](#sec-Legacy-JSON-encoding) and MAY accept additional POST
+encodings. If the service does not support ad hoc operations, a POST to the base
+endpoint MUST return `405 Method Not Allowed` with an `Allow` header listing the
+supported methods.
+
+## QUERY
+
+A service supporting ad hoc queries SHOULD support the HTTP QUERY method. When
+the base endpoint supports QUERY, it MUST accept
+`application/graphql-request+json` and clients SHOULD use QUERY for query
+operations.
 
 QUERY has the safe and idempotent semantics defined by
 [RFC 10008](https://httpwg.org/specs/rfc10008.html). If an endpoint accepts
 QUERY but the selected operation is not a query, the server MUST halt execution
-and respond with `422`. If the method is unavailable at the target, the server
+and respond with `422`. If QUERY is unavailable at the target, the server
 returns `405` with `Allow`. Reuse of a cached QUERY response must account for
 the request content as well as the target URL.
-
-The client uses the `Accept` header to tell the server which response formats it
-can read. For a single execution the server returns a
-[GraphQL result](#sec-Response). When the client supplies a list of variable
-maps for the same operation in a [variable batch](#sec-Variable-batching), the
-server returns one [result per set](#sec-Batch-responses).
 
 ## Request members
 
@@ -402,12 +407,10 @@ without parsing the request body.
 
 ## Operation inputs
 
-A persisted operation endpoint MUST support POST and SHOULD also support QUERY
-for a persisted query. The [POST and QUERY](#sec-POST-and-QUERY) rules for
-method selection, request bodies, caching, and response negotiation apply here
-as well. For both methods this endpoint MUST accept only
-`application/graphql-operation-input+json`. Even when the operation needs no
-inputs, the client sends `{}` as the body.
+A persisted operation endpoint MUST accept only
+`application/graphql-operation-input+json` as the request media type for POST
+and QUERY. Both methods require a nonempty body and an explicit `Content-Type`.
+Even when the operation needs no inputs, the client sends `{}` as the body.
 
 The body of an `application/graphql-operation-input+json` request is a UTF-8
 JSON object containing the inputs for the operation identified by the URL:
@@ -422,8 +425,10 @@ The request body MUST omit both members; the server MUST reject either member,
 even if its value matches the URL or is `null`, before executing the operation.
 Status code `422` SHOULD be used.
 
-For example, the following request invokes a persisted mutation without
-variables:
+## POST to a persisted operation
+
+A persisted operation endpoint MUST support POST. For example, the following
+request invokes a persisted mutation without variables:
 
 ```example
 POST /graphql/operation/987654/MarkAsRead HTTP/1.1
@@ -435,8 +440,12 @@ Accept: application/graphql-response+json
 {}
 ```
 
-A query registered as `GetUser` with a required `$id: ID!` variable can also
-receive multiple sets of variables:
+## QUERY to a persisted operation
+
+An endpoint for a persisted query SHOULD support [QUERY](#sec-QUERY), with the
+same method selection and caching rules as for an ad hoc query. For example, a
+query registered as `GetUser` with a required `$id: ID!` variable can receive
+multiple sets of variables:
 
 ```example
 QUERY /graphql/operation/123456/GetUser HTTP/1.1
@@ -1079,7 +1088,8 @@ Encode each result as a single UTF-8 JSON object on its own line, as in
 accept CRLF. A server MAY flush spaces, tabs, or carriage returns before the
 next object to keep the connection active. Every terminated line MUST contain a
 result; a whitespace-only line is invalid. HTTP chunk boundaries have no
-significance. For the batch in [Operation inputs](#sec-Operation-inputs), the
+significance. For the batch in
+[QUERY to a persisted operation](#sec-QUERY-to-a-persisted-operation), the
 second result might arrive first:
 
 ```example
