@@ -159,11 +159,13 @@ https://example.com/product/graphql
 
 ## Persisted operation endpoints
 
-Each persisted operation has its own URL beneath the base endpoint's path:
-`operation/{documentId}/{operationName}`. For example,
-`/graphql/operation/123456/GetUser` addresses the operation named `GetUser` in
-document `123456`. The path identifies the document and operation, so the client
-only needs to supply the [operation inputs](#sec-Operation-inputs).
+Each persisted operation has a URL of the form
+`<baseEndpoint>/operation/{documentId}/{operationName}`. For example, if the
+base endpoint is `https://example.com/product/graphql`, the operation named
+`GetUser` in document `123456` is at
+`https://example.com/product/graphql/operation/123456/GetUser`. The path
+identifies the document and operation, so the client only needs to supply the
+[operation inputs](#sec-Operation-inputs).
 
 # Ad hoc operations
 
@@ -376,14 +378,14 @@ service capabilities defined by that protocol or by deployment configuration.
 
 ## Selecting an operation
 
-The URL is formed by appending the path segments
-`operation/{documentId}/{operationName}` to the base endpoint's path, separated
-by single slashes. For example, `/graphql/operation/123456/GetUser` selects the
-operation named `GetUser` in document `123456`. The final segment MUST be the
-exact GraphQL operation name, or `-` for an anonymous operation. A single named
-operation still requires its name in the URL. For example,
-`/graphql/operation/654321/-` selects the anonymous operation in document
-`654321`.
+To form `<baseEndpoint>/operation/{documentId}/{operationName}`, append
+`operation`, the document identifier, and the operation name to the base
+endpoint's path, using a single slash between segments. For example,
+`/graphql/operation/123456/GetUser` selects the operation named `GetUser` in
+document `123456`. The final segment MUST be the exact GraphQL operation name,
+or `-` for an anonymous operation. A single named operation still requires its
+name in the URL. For example, `/graphql/operation/654321/-` selects the
+anonymous operation in document `654321`.
 
 When processing an execution request, the server MUST resolve the identifier and
 select exactly the operation indicated by the URL. It MUST return
